@@ -13,6 +13,8 @@ import java.util.Calendar
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
 class SyncTest {
+    @org.junit.Before fun before() { Sync.enabled = false }
+
     private val ctx: Context get() = RuntimeEnvironment.getApplication()
 
     @Test fun nameOnlyItemNeedsPriceThenInstinctFillsIt() {
@@ -113,5 +115,78 @@ class SyncTest {
         assertEquals(Pair("زيت", 1250L), Store.parseQuick("زيت 1,250 جنيه"))
         assertEquals(Pair("سكر", 0L), Store.parseQuick("سكر"))
         assertEquals(Pair("", 75L), Store.parseQuick("٧٥"))
+    }
+
+    @Test fun instinctAllowanceWinsOverOlderAndManualBeatsOlderInstinct() {
+        Sync.enabled = false
+        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
+        val remote = JSONObject(Sync.snapshot(ctx).toString())
+        remote.put("weekly_budget", 600).put("allowance_by", "instinct").put("allowance_set_at", 1000L).put("allowance_note", "سبب")
+        Sync.merge(ctx, remote)
+        assertEquals(600L, Store.weeklyBudget(ctx)); assertEquals("instinct", Store.allowanceBy(ctx)); assertEquals("سبب", Store.allowanceNote(ctx))
+        Store.setWeeklyBudget(ctx, 450)
+        assertEquals("user", Store.allowanceBy(ctx))
+        Sync.merge(ctx, remote)
+        assertEquals(450L, Store.weeklyBudget(ctx))
+        remote.put("weekly_budget", 700).put("allowance_set_at", System.currentTimeMillis() + 5000)
+        Sync.merge(ctx, remote)
+        assertEquals(700L, Store.weeklyBudget(ctx)); assertEquals("instinct", Store.allowanceBy(ctx))
+    }
+
+    @Test fun categoryFromInstinctIsKept() {
+        Sync.enabled = false
+        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
+        Store.addExpense(ctx, "قهوة", 40)
+        val remote = JSONObject(Sync.snapshot(ctx).toString())
+        remote.getJSONArray("expenses").getJSONObject(0).put("category", "مش ضروري")
+        Sync.merge(ctx, remote)
+        assertEquals("مش ضروري", Store.expenses(ctx)[0].category)
+        assertEquals(1, Store.expenses(ctx).size)
+    }
+
+    private fun cal(y: Int, mo: Int, d: Int, h: Int = 12) = Calendar.getInstance().apply { set(y, mo, d, h, 0, 0) }.timeInMillis
+
+    @Test fun weeklyLeftoverRollsIntoSavingsOnce() {
+        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
+        Store.rollover(ctx, cal(2026, 11, 7))
+        Store.setWeeklyBudget(ctx, 800)
+        Store.saveExpenses(ctx, listOf(Expense(1, "a", 300, cal(2026, 11, 8))))
+        val w2 = cal(2026, 11, 14)
+        Store.rollover(ctx, w2)
+        assertEquals(500L, Store.savingsBalance(ctx))
+        Store.rollover(ctx, w2)
+        Store.rollover(ctx, cal(2026, 11, 15))
+        assertEquals(500L, Store.savingsBalance(ctx))
+        Store.rollover(ctx, cal(2026, 11, 29))
+        assertEquals(500L + 800L + 800L, Store.savingsBalance(ctx))
+        val rate = Store.savingsRate(ctx)!!
+        assertEquals(3, rate.first)
+        assertEquals(700L, rate.second)
+    }
+
+    @Test fun overspentWeekAddsNothingAndManualWorks() {
+        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
+        Store.rollover(ctx, cal(2026, 11, 7))
+        Store.setWeeklyBudget(ctx, 800)
+        Store.saveExpenses(ctx, listOf(Expense(1, "a", 1000, cal(2026, 11, 8))))
+        Store.rollover(ctx, cal(2026, 11, 14))
+        assertEquals(0L, Store.savingsBalance(ctx))
+        Store.addSavingsManual(ctx, 200)
+        Store.addSavingsManual(ctx, -50)
+        assertEquals(150L, Store.savingsBalance(ctx))
+        assertEquals(150L, Sync.snapshot(ctx).getLong("savings"))
+    }
+
+    @Test fun goalDefaultsAndSync() {
+        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
+        assertEquals("تليفون جديد", Store.goalName(ctx)); assertEquals(35000L, Store.goalTarget(ctx))
+        val snap = Sync.snapshot(ctx)
+        assertEquals(35000L, snap.getLong("savings_goal_target"))
+        snap.put("savings_goal_name", "لابتوب").put("savings_goal_target", 40000).put("savings_goal_set_at", 5000L).put("savings_goal_by", "instinct")
+        Sync.merge(ctx, snap)
+        assertEquals("لابتوب", Store.goalName(ctx)); assertEquals(40000L, Store.goalTarget(ctx))
+        Store.setGoal(ctx, "تليفون", 30000)
+        Sync.merge(ctx, snap)
+        assertEquals(30000L, Store.goalTarget(ctx))
     }
 }

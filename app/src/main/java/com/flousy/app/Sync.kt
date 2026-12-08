@@ -82,6 +82,7 @@ object Sync {
         if (!active()) return false
         synchronized(lock) {
             try {
+                Store.rollover(c)
                 val remote = fetch("data.json") ?: return false
                 if (remote.json != null) merge(c, remote.json)
                 val body = JSONObject()
@@ -120,18 +121,23 @@ object Sync {
             items.put(o)
         }
         val ex = JSONArray()
-        for (e in Store.expenses(c)) ex.put(JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("at", e.at))
+        for (e in Store.expenses(c)) ex.put(JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("at", e.at).put("category", e.category))
         val inc = JSONArray()
         for (e in Store.incomes(c)) inc.put(JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("at", e.at).put("period", e.period))
         val del = JSONArray()
         for (d in Store.tombstones(c)) del.put(d)
+        val sl = JSONArray()
+        for (e in Store.savingsLog(c)) sl.put(JSONObject().put("id", e.id).put("at", e.at).put("amount", e.amount).put("kind", e.kind).put("note", e.note).put("week_start", e.weekStart))
         val st = JSONObject().put("reminder_minutes", Store.reminderMinutes(c))
             .put("reminder_random", Store.reminderRandom(c))
             .put("reminder_from", Store.reminderFrom(c))
             .put("reminder_to", Store.reminderTo(c))
         return JSONObject().put("version", 2).put("updated_at", iso())
-            .put("budget", Store.budget(c)).put("weekly_budget", Store.weeklyBudget(c)).put("expenses", ex).put("incomes", inc)
-            .put("items", items).put("deleted", del).put("settings", st)
+            .put("budget", Store.budget(c)).put("weekly_budget", Store.weeklyBudget(c)).put("allowance_note", Store.allowanceNote(c)).put("allowance_set_at", Store.allowanceAt(c)).put("allowance_by", Store.allowanceBy(c))
+            .put("savings", Store.savingsBalance(c)).put("rolled_up_to", Store.rolledUpTo(c))
+            .put("savings_goal_name", Store.goalName(c)).put("savings_goal_target", Store.goalTarget(c))
+            .put("savings_goal_set_at", Store.goalAt(c)).put("savings_goal_by", Store.goalBy(c)).put("expenses", ex).put("incomes", inc)
+            .put("items", items).put("savings_log", sl).put("deleted", del).put("settings", st)
     }
 
     internal fun merge(c: Context, r: JSONObject) {
@@ -185,7 +191,10 @@ object Sync {
         if (re != null) for (k in 0 until re.length()) {
             val o = re.getJSONObject(k)
             val id = o.optLong("id")
-            if (id !in tomb && ex.none { it.id == id }) ex.add(Expense(id, o.optString("title"), o.optLong("amount"), o.optLong("at", System.currentTimeMillis())))
+            val cat = o.optString("category", "")
+            val ei = ex.indexOfFirst { it.id == id }
+            if (id !in tomb && ei < 0) ex.add(Expense(id, o.optString("title"), o.optLong("amount"), o.optLong("at", System.currentTimeMillis()), cat))
+            else if (ei >= 0 && ex[ei].category.isEmpty() && cat.isNotEmpty()) ex[ei] = ex[ei].copy(category = cat)
         }
         Store.saveExpensesRaw(c, ex.filter { it.id !in tomb })
 
@@ -198,9 +207,36 @@ object Sync {
         }
         Store.saveIncomesRaw(c, inc.filter { it.id !in tomb })
 
+        val rs = r.optJSONArray("savings_log")
+        if (rs != null) {
+            val log = Store.savingsLog(c)
+            var ch = false
+            for (k in 0 until rs.length()) {
+                val o = rs.getJSONObject(k)
+                val id = o.optLong("id")
+                if (log.none { it.id == id }) {
+                    log.add(Saving(id, o.optLong("at", System.currentTimeMillis()), o.optLong("amount"), o.optString("kind", "manual"), o.optString("note"), o.optLong("week_start")))
+                    ch = true
+                }
+            }
+            if (ch) Store.saveSavingsLog(c, log)
+        }
+        val rr = r.optLong("rolled_up_to", 0L)
+        if (rr > Store.rolledUpTo(c)) Store.setRolledUpTo(c, rr)
+        val gAt = r.optLong("savings_goal_set_at", 0L)
+        val gName = r.optString("savings_goal_name", "")
+        if (gName.isNotEmpty() && (gAt > Store.goalAt(c) || (gAt == 0L && Store.goalAt(c) == 0L))) {
+            Store.setGoalRaw(c, gName, r.optLong("savings_goal_target", Store.goalTarget(c)), gAt, r.optString("savings_goal_by", "instinct").ifEmpty { "instinct" })
+        }
+
+        val rAt = r.optLong("allowance_set_at", 0L)
+        val rW = r.optLong("weekly_budget", 0L)
+        if (rAt > Store.allowanceAt(c) || (rAt == 0L && Store.allowanceAt(c) == 0L && Store.weeklyBudget(c) == 0L && rW > 0L)) {
+            Store.setAllowanceRaw(c, rW, r.optString("allowance_by", "instinct").ifEmpty { "instinct" }, rAt, r.optString("allowance_note", ""))
+        }
+
         if (!Store.isDirty(c)) {
             Store.setBudgetRaw(c, r.optLong("budget", Store.budget(c)))
-            Store.setWeeklyRaw(c, r.optLong("weekly_budget", Store.weeklyBudget(c)))
             val s = r.optJSONObject("settings")
             if (s != null) Store.setSettingsRaw(
                 c, s.optInt("reminder_minutes", Store.reminderMinutes(c)), s.optBoolean("reminder_random", Store.reminderRandom(c)),

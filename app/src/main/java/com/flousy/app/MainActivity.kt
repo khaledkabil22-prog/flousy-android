@@ -135,6 +135,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Store.rollover(this)
         handleOpenAdd()
         if (android.os.Build.VERSION.SDK_INT >= 33 && !askedNotif &&
             checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -227,6 +228,7 @@ class MainActivity : Activity() {
         val total = today.sumOf { it.amount }
 
         content.addView(allowanceCard())
+        content.addView(savingsCard())
         content.addView(lastThreeCard())
 
         val adv = Store.advice(this)
@@ -282,6 +284,108 @@ class MainActivity : Activity() {
         content.addView(c3)
     }
 
+    private fun savingsCard(): LinearLayout {
+        val c = card()
+        val bal = Store.savingsBalance(this)
+        val target = Store.goalTarget(this)
+        c.addView(label("التحويش · " + Store.goalName(this)))
+        val big = TextView(this)
+        big.text = Store.money(bal) + Store.CUR
+        big.textSize = 28f
+        big.setTextColor(accent)
+        big.setTypeface(null, Typeface.BOLD)
+        c.addView(big)
+        if (target > 0L) {
+            val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+            bar.max = 100
+            bar.progress = ((bal.toDouble() / target.toDouble()) * 100).toInt().coerceIn(0, 100)
+            c.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)).also { it.topMargin = dp(6); it.bottomMargin = dp(6) })
+            val left = (target - bal).coerceAtLeast(0L)
+            c.addView(label(if (left == 0L) "وصلت للهدف" else "باقي " + Store.money(left) + Store.CUR + " من " + Store.money(target) + Store.CUR, true))
+            val rate = Store.savingsRate(this)
+            if (rate != null && rate.second > 0L && left > 0L) {
+                val weeks = Math.ceil(left.toDouble() / rate.second.toDouble()).toInt()
+                c.addView(label("على آخر " + rate.first + " أسابيع بتحوش " + Store.money(rate.second) + Store.CUR + " في الأسبوع، يعني حوالي " + weeks + " أسبوع", true))
+            }
+        }
+        c.addView(label("الفاضل من المصروف الأسبوعي بيتضاف هنا لوحده كل سبت بالليل", true))
+        val btns = LinearLayout(this)
+        btns.orientation = LinearLayout.HORIZONTAL
+        btns.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        val add = primary("ضيف") { askSavings(true) }
+        val sub = primary("اسحب") { askSavings(false) }
+        btns.addView(add, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).also { it.marginEnd = dp(6) })
+        btns.addView(sub, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).also { it.marginEnd = dp(6) })
+        btns.addView(primary("الهدف") { askGoal() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        c.addView(btns)
+        val hist = Store.savingsLog(this).sortedByDescending { it.at }.take(4)
+        if (hist.isNotEmpty()) {
+            c.addView(label("آخر حاجات دخلت التحويش", true))
+            hist.forEach { e ->
+                val row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                row.setPadding(0, dp(4), 0, dp(4))
+                val t = TextView(this)
+                t.text = (if (e.kind == "week") "فاضل الأسبوع" else if (e.note.isNotEmpty()) e.note else if (e.amount >= 0) "إضافة" else "سحب") + " · " + dateLabel(e.at)
+                t.textSize = 12f
+                t.setTextColor(textMut)
+                row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                val v = TextView(this)
+                v.text = (if (e.amount >= 0) "+" else "-") + Store.money(Math.abs(e.amount)) + Store.CUR
+                v.textSize = 12f
+                v.setTextColor(if (e.amount >= 0) accent else 0xFFC0392B.toInt())
+                v.setTypeface(null, Typeface.BOLD)
+                row.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.marginStart = dp(12) })
+                c.addView(row)
+            }
+        }
+        return c
+    }
+
+    private fun askGoal() {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        val n = edit("اسم الهدف")
+        n.setText(Store.goalName(this))
+        val t = edit("المبلغ المطلوب", true)
+        t.setText(Store.goalTarget(this).toString())
+        box.addView(n)
+        box.addView(t)
+        android.app.AlertDialog.Builder(this)
+            .setTitle("هدف التحويش")
+            .setView(box)
+            .setPositiveButton("احفظ") { _, _ ->
+                val name = n.text.toString().trim()
+                if (name.isNotEmpty()) Store.setGoal(this, name, Store.parseNum(t.text.toString()))
+                render()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun askSavings(add: Boolean) {
+        val input = EditText(this)
+        input.inputType = InputType.TYPE_CLASS_NUMBER
+        input.hint = "المبلغ"
+        android.app.AlertDialog.Builder(this)
+            .setTitle(if (add) "ضيف للتحويش" else "اسحب من التحويش")
+            .setView(input)
+            .setPositiveButton("تمام") { _, _ ->
+                val v = Store.parseNum(input.text.toString())
+                if (v > 0L) {
+                    if (!add && v > Store.savingsBalance(this)) {
+                        Toast.makeText(this, "المبلغ أكبر من التحويش", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Store.addSavingsManual(this, if (add) v else -v)
+                        render()
+                    }
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
     private fun lastThreeCard(): LinearLayout {
         val c = card()
         c.addView(label("آخر الحركات"))
@@ -319,10 +423,9 @@ class MainActivity : Activity() {
         val c = card()
         val weekly = Store.weeklyBudget(this)
         val spentW = Store.spentThisWeek(this)
-        c.addView(label("مصروف الأسبوع (من الأحد)"))
+        c.addView(label("المصروف الأسبوعي"))
         if (weekly <= 0L) {
-            c.addView(label("لسه محددتش مصروف أسبوعي", true))
-            c.addView(primary("حدد مصروفك الأسبوعي") { askWeekly() })
+            c.addView(label("لسه متحددش. هحدده بعد ما أشوف مصاريفك.", true))
         } else {
             val over = spentW > weekly
             val big = TextView(this)
@@ -342,11 +445,15 @@ class MainActivity : Activity() {
             facts.addView(fact("صرفت", Store.money(spentW)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             facts.addView(fact("متبقي", Store.money((weekly - spentW).coerceAtLeast(0L))), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             c.addView(facts)
-            val edit = label("غيّر المصروف الأسبوعي", true)
-            edit.setTextColor(accent)
-            edit.setOnClickListener { askWeekly() }
-            c.addView(edit)
+            val note = Store.allowanceNote(this)
+            val by = Store.allowanceBy(this)
+            if (by == "user") c.addView(label("الرقم ده عدلته إنت بإيدك", true))
+            else if (note.isNotEmpty()) c.addView(label(note, true))
         }
+        val edit = label("تعديل يدوي", true)
+        edit.setTextColor(accent)
+        edit.setOnClickListener { askWeekly() }
+        c.addView(edit)
         val budget = Store.budget(this)
         val line = View(this)
         line.setBackgroundColor(this.line)
@@ -366,7 +473,7 @@ class MainActivity : Activity() {
         input.hint = "مثلا 800"
         if (Store.weeklyBudget(this) > 0L) input.setText(Store.weeklyBudget(this).toString())
         android.app.AlertDialog.Builder(this)
-            .setTitle("المصروف الأسبوعي")
+            .setTitle("تعديل يدوي للمصروف الأسبوعي (هيتسجل إنه منك)")
             .setView(input)
             .setPositiveButton("احفظ") { _, _ ->
                 Store.setWeeklyBudget(this, Store.parseNum(input.text.toString()))
@@ -593,18 +700,6 @@ class MainActivity : Activity() {
         })
         content.addView(c1)
 
-        val cw = card()
-        cw.addView(label("المصروف الأسبوعي"))
-        val wf = edit("مثلا 800", true)
-        if (Store.weeklyBudget(this) > 0L) wf.setText(Store.weeklyBudget(this).toString())
-        cw.addView(wf)
-        cw.addView(primary("احفظ المصروف الأسبوعي") {
-            Store.setWeeklyBudget(this, Store.parseNum(wf.text.toString()))
-            Toast.makeText(this, "اتحفظ", Toast.LENGTH_SHORT).show()
-            render()
-        })
-        content.addView(cw)
-
         val cr = card()
         cr.addView(label("التذكير"))
         val hrs = edit("كل كام ساعة (مثلا 3)", true)
@@ -648,7 +743,7 @@ class MainActivity : Activity() {
 
         val c3 = card()
         c3.addView(label("عن التطبيق"))
-        c3.addView(label("فلوسي · نسخة 0.5.1" + if (Sync.active()) " · متزامن" else "", true))
+        c3.addView(label("فلوسي · نسخة 0.5.2" + if (Sync.active()) " · متزامن" else "", true))
         content.addView(c3)
     }
 
@@ -722,7 +817,7 @@ class MainActivity : Activity() {
         row.setPadding(0, dp(8), 0, dp(8))
 
         val t = TextView(this)
-        t.text = e.title
+        t.text = if (e.category.isNotEmpty()) e.title + " · " + e.category else e.title
         t.textSize = 13f
         t.setTextColor(textMain)
         row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
