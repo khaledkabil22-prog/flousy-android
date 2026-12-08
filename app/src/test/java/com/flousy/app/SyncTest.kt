@@ -58,4 +58,51 @@ class SyncTest {
         val t2 = Reminders.nextTime(cal2.timeInMillis, 180, false, "10:00", "00:00")
         assertEquals(14, Calendar.getInstance().apply { timeInMillis = t2 }.get(Calendar.HOUR_OF_DAY))
     }
+
+    private fun remoteWith(price: Int, at: Long?, by: String): JSONObject {
+        val remote = JSONObject(Sync.snapshot(ctx).toString())
+        val ro = remote.getJSONArray("items").getJSONObject(0)
+        ro.put("price", price).put("needs_price", false).put("price_source", "متوسط السوق").put("price_by", by)
+        if (at != null) ro.put("price_updated_at", at) else ro.remove("price_updated_at")
+        return remote
+    }
+
+    @Test fun instinctPriceBeatsOldPhonePrice() {
+        Sync.enabled = false
+        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
+        Store.addItem(ctx, "رز")
+        val id = Store.items(ctx)[0].id
+        Store.saveItemsRaw(ctx, listOf(Store.items(ctx)[0].copy(price = 25, needsPrice = false, source = "old", priceBy = "instinct", priceAt = 1000L)))
+        Sync.merge(ctx, remoteWith(35, 2000L, "instinct"))
+        assertEquals(35L, Store.items(ctx).first { it.id == id }.price)
+        // remote without timestamp also wins over a non-manual local price
+        Sync.merge(ctx, remoteWith(40, null, "instinct"))
+        assertEquals(40L, Store.items(ctx)[0].price)
+    }
+
+    @Test fun newerManualPriceBeatsOlderInstinctPrice() {
+        Sync.enabled = false
+        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
+        Store.addItem(ctx, "سكر")
+        Store.setItemPrice(ctx, Store.items(ctx)[0].id, 50)
+        Sync.merge(ctx, remoteWith(35, 1000L, "instinct"))
+        assertEquals(50L, Store.items(ctx)[0].price)
+        Sync.merge(ctx, remoteWith(35, null, "instinct"))
+        assertEquals(50L, Store.items(ctx)[0].price)
+        Sync.merge(ctx, remoteWith(60, System.currentTimeMillis() + 10_000, "instinct"))
+        assertEquals(60L, Store.items(ctx)[0].price)
+    }
+
+    @Test fun weekStartsSundayAndWeeklyBudgetSyncs() {
+        Sync.enabled = false
+        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
+        val wed = Calendar.getInstance().apply { set(2026, 11, 9, 15, 0, 0) }.timeInMillis // Wed Dec 9 2026
+        val start = Calendar.getInstance().apply { timeInMillis = Store.weekStart(wed) }
+        assertEquals(Calendar.SUNDAY, start.get(Calendar.DAY_OF_WEEK))
+        assertEquals(6, start.get(Calendar.DAY_OF_MONTH))
+        Store.setWeeklyBudget(ctx, 800)
+        assertEquals(800L, Sync.snapshot(ctx).getLong("weekly_budget"))
+        Store.addExpense(ctx, "x", 120)
+        assertEquals(120L, Store.spentThisWeek(ctx))
+    }
 }

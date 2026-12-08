@@ -116,7 +116,7 @@ object Sync {
             val o = JSONObject().put("id", i.id).put("title", i.title)
                 .put("price", if (i.needsPrice && i.price <= 0L) JSONObject.NULL else i.price)
                 .put("needs_price", i.needsPrice && i.price <= 0L)
-                .put("price_source", i.source).put("done", i.done)
+                .put("price_source", i.source).put("price_by", i.priceBy).put("price_updated_at", i.priceAt).put("done", i.done)
             items.put(o)
         }
         val ex = JSONArray()
@@ -130,7 +130,7 @@ object Sync {
             .put("reminder_from", Store.reminderFrom(c))
             .put("reminder_to", Store.reminderTo(c))
         return JSONObject().put("version", 2).put("updated_at", iso())
-            .put("budget", Store.budget(c)).put("expenses", ex).put("incomes", inc)
+            .put("budget", Store.budget(c)).put("weekly_budget", Store.weeklyBudget(c)).put("expenses", ex).put("incomes", inc)
             .put("items", items).put("deleted", del).put("settings", st)
     }
 
@@ -151,13 +151,30 @@ object Sync {
                 val price = if (o.isNull("price")) 0L else o.optLong("price")
                 val needs = o.optBoolean("needs_price", false) && price <= 0L
                 val idx = items.indexOfFirst { it.id == id }
+                val rBy = o.optString("price_by", "")
+                val rAt = o.optLong("price_updated_at", 0L)
+                val rSrc = o.optString("price_source", "")
                 if (idx >= 0) {
                     val l = items[idx]
-                    if (l.needsPrice && l.price <= 0L && price > 0L) {
-                        items[idx] = l.copy(price = price, needsPrice = false, source = o.optString("price_source", ""))
+                    if (price > 0L) {
+                        val take = when {
+                            l.price <= 0L -> true
+                            price == l.price -> false
+                            rAt > 0L -> rAt > l.priceAt
+                            else -> l.priceBy != "manual"
+                        }
+                        if (take) {
+                            items[idx] = l.copy(
+                                price = price, needsPrice = false, source = rSrc,
+                                priceBy = if (rBy.isNotEmpty()) rBy else "instinct",
+                                priceAt = if (rAt > 0L) rAt else System.currentTimeMillis()
+                            )
+                        } else if (price == l.price && l.source.isEmpty() && rSrc.isNotEmpty()) {
+                            items[idx] = l.copy(source = rSrc)
+                        }
                     }
                 } else {
-                    items.add(Item(id, o.optString("title"), price, o.optBoolean("done"), needs, o.optString("price_source", "")))
+                    items.add(Item(id, o.optString("title"), price, o.optBoolean("done"), needs, rSrc, rBy, rAt))
                 }
             }
         }
@@ -183,6 +200,7 @@ object Sync {
 
         if (!Store.isDirty(c)) {
             Store.setBudgetRaw(c, r.optLong("budget", Store.budget(c)))
+            Store.setWeeklyRaw(c, r.optLong("weekly_budget", Store.weeklyBudget(c)))
             val s = r.optJSONObject("settings")
             if (s != null) Store.setSettingsRaw(
                 c, s.optInt("reminder_minutes", Store.reminderMinutes(c)), s.optBoolean("reminder_random", Store.reminderRandom(c)),

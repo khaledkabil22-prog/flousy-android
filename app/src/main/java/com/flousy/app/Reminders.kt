@@ -13,6 +13,7 @@ import java.util.Calendar
 import java.util.Random
 
 object Reminders {
+    private const val MSG = "\u200Fصرفت حاجة؟ سجلها دلوقتي"
     const val CHANNEL = "flousy_reminder_chime"
     private const val REQ_REMINDER = 701
     private const val REQ_SYNC = 702
@@ -91,9 +92,11 @@ object Reminders {
             c, 703, Intent(c, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CHANNEL) else Notification.Builder(c)
-        b.setSmallIcon(android.R.drawable.ic_menu_edit)
+        b.setSmallIcon(R.drawable.ic_stat_wallet)
+            .setColor(0xFF1F9D63.toInt())
             .setContentTitle("فلوسي")
-            .setContentText("سجّلت مصاريفك؟ دوس وسجّل اللي صرفته.")
+            .setContentText(MSG)
+            .setStyle(Notification.BigTextStyle().bigText(MSG))
             .setContentIntent(open)
             .setAutoCancel(true)
         if (Build.VERSION.SDK_INT < 26) b.setSound(soundUri(c))

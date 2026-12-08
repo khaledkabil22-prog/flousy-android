@@ -8,7 +8,7 @@ import java.text.NumberFormat
 import java.util.Calendar
 import java.util.Locale
 
-data class Item(val id: Long, val title: String, val price: Long, val done: Boolean, val needsPrice: Boolean = false, val source: String = "")
+data class Item(val id: Long, val title: String, val price: Long, val done: Boolean, val needsPrice: Boolean = false, val source: String = "", val priceBy: String = "", val priceAt: Long = 0L)
 data class Expense(val id: Long, val title: String, val amount: Long, val at: Long)
 data class Income(val id: Long, val title: String, val amount: Long, val at: Long, val period: String)
 
@@ -35,6 +35,29 @@ object Store {
 
     fun setBudgetRaw(c: Context, value: Long) {
         p(c).edit().putLong(K_BUDGET, value).apply()
+    }
+
+    // ---- weekly allowance (own limit, week starts Sunday) ----
+    fun weeklyBudget(c: Context): Long = p(c).getLong("weekly", 0L)
+
+    fun setWeeklyBudget(c: Context, value: Long) {
+        p(c).edit().putLong("weekly", value).putBoolean("dirty", true).apply()
+        Sync.touch(c)
+    }
+
+    fun setWeeklyRaw(c: Context, value: Long) { p(c).edit().putLong("weekly", value).apply() }
+
+    fun weekStart(now: Long): Long {
+        val cal = Calendar.getInstance().apply { timeInMillis = now }
+        cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
+        val back = cal.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY
+        cal.add(Calendar.DAY_OF_YEAR, -back)
+        return cal.timeInMillis
+    }
+
+    fun spentThisWeek(c: Context, now: Long = System.currentTimeMillis()): Long {
+        val start = weekStart(now)
+        return expenses(c).filter { it.at >= start }.sumOf { it.amount }
     }
 
     fun isDirty(c: Context): Boolean = p(c).getBoolean("dirty", false)
@@ -77,7 +100,7 @@ object Store {
             val arr = JSONArray(raw)
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                out.add(Item(o.optLong("id"), o.optString("title"), o.optLong("price"), o.optBoolean("done"), o.optBoolean("needs_price"), o.optString("source")))
+                out.add(Item(o.optLong("id"), o.optString("title"), o.optLong("price"), o.optBoolean("done"), o.optBoolean("needs_price"), o.optString("source"), o.optString("price_by"), o.optLong("price_at")))
             }
         } catch (e: Exception) {
         }
@@ -95,6 +118,8 @@ object Store {
                     .put("done", it.done)
                     .put("needs_price", it.needsPrice)
                     .put("source", it.source)
+                    .put("price_by", it.priceBy)
+                    .put("price_at", it.priceAt)
             )
         }
         p(c).edit().putString(K_ITEMS, arr.toString()).apply()
@@ -107,7 +132,7 @@ object Store {
     /** Name-only by default: price 0 means Instinct will price it. */
     fun addItem(c: Context, title: String, price: Long = 0L) {
         val list = items(c)
-        list.add(Item(newId(list.map { it.id }), title, price, false, price <= 0L, if (price > 0L) "manual" else ""))
+        list.add(Item(newId(list.map { it.id }), title, price, false, price <= 0L, if (price > 0L) "manual" else "", if (price > 0L) "manual" else "", if (price > 0L) System.currentTimeMillis() else 0L))
         saveItems(c, list)
         Widgets.refreshAll(c)
         Sync.touch(c)
@@ -117,7 +142,7 @@ object Store {
         val list = items(c)
         val i = list.indexOfFirst { it.id == id }
         if (i >= 0) {
-            list[i] = list[i].copy(price = price, needsPrice = price <= 0L, source = if (price > 0L) "manual" else "")
+            list[i] = list[i].copy(price = price, needsPrice = price <= 0L, source = if (price > 0L) "manual" else "", priceBy = if (price > 0L) "manual" else "", priceAt = System.currentTimeMillis())
             saveItems(c, list)
             Widgets.refreshAll(c)
             Sync.touch(c)
