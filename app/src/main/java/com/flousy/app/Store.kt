@@ -259,7 +259,31 @@ object Store {
     }
 
     // ---- formatting helpers ----
+    const val CUR = "\u00A0ج.م"
+
     fun money(n: Long): String = NumberFormat.getIntegerInstance(Locale.US).format(n)
+
+    /** "بقالة 50", "50 بقالة", "بقالة ٥٠ ج.م", "بقالة" -> (name, price). Price 0 when none. */
+    fun parseQuick(raw: String): Pair<String, Long> {
+        val map = "٠١٢٣٤٥٦٧٨٩"
+        val sb = StringBuilder()
+        for (ch in raw) {
+            val idx = map.indexOf(ch)
+            sb.append(if (idx >= 0) ('0' + idx) else if (ch == '٫') '.' else if (ch == '٬') ',' else ch)
+        }
+        var t = sb.toString().replace(Regex("(ج\\.?\\s?م\\.?|جنيها|جنيه|جم|EGP|LE)", RegexOption.IGNORE_CASE), " ").trim()
+        val end = Regex("(\\d[\\d,]*(?:\\.\\d+)?)\\s*$").find(t)
+        if (end != null) {
+            val num = end.groupValues[1].replace(",", "").substringBefore(".").toLongOrNull() ?: 0L
+            return Pair(t.substring(0, end.range.first).trim(), num)
+        }
+        val start = Regex("^\\s*(\\d[\\d,]*(?:\\.\\d+)?)").find(t)
+        if (start != null) {
+            val num = start.groupValues[1].replace(",", "").substringBefore(".").toLongOrNull() ?: 0L
+            return Pair(t.substring(start.range.last + 1).trim(), num)
+        }
+        return Pair(t.trim(), 0L)
+    }
 
     fun parseNum(raw: String): Long {
         val map = "٠١٢٣٤٥٦٧٨٩"

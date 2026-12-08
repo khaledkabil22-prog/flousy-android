@@ -105,4 +105,13 @@ class SyncTest {
         Store.addExpense(ctx, "x", 120)
         assertEquals(120L, Store.spentThisWeek(ctx))
     }
+
+    @Test fun quickParse() {
+        assertEquals(Pair("بقالة", 50L), Store.parseQuick("بقالة 50"))
+        assertEquals(Pair("بقالة", 50L), Store.parseQuick("50 بقالة"))
+        assertEquals(Pair("بقالة", 50L), Store.parseQuick("بقالة ٥٠ ج.م"))
+        assertEquals(Pair("زيت", 1250L), Store.parseQuick("زيت 1,250 جنيه"))
+        assertEquals(Pair("سكر", 0L), Store.parseQuick("سكر"))
+        assertEquals(Pair("", 75L), Store.parseQuick("٧٥"))
+    }
 }

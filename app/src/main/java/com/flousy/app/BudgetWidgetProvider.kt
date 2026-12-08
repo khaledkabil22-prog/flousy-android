@@ -42,14 +42,14 @@ class BudgetWidgetProvider : AppWidgetProvider() {
             } else {
                 val left = (budget - spent).coerceAtLeast(0L)
                 val pct = ((spent.toDouble() / budget.toDouble()) * 100).toInt().coerceIn(0, 100)
-                views.setTextViewText(R.id.budget_big, Store.money(left) + " ج.م")
-                views.setTextViewText(R.id.budget_sub, "فاضل من " + Store.money(budget))
+                views.setTextViewText(R.id.budget_big, "\u200F" + Store.money(left) + Store.CUR)
+                views.setTextViewText(R.id.budget_sub, "\u200Fفاضل من " + Store.money(budget))
                 views.setViewVisibility(R.id.budget_bar, View.VISIBLE)
                 views.setProgressBar(R.id.budget_bar, 100, pct, false)
                 views.setViewVisibility(R.id.budget_spent, View.VISIBLE)
                 views.setViewVisibility(R.id.budget_left, View.VISIBLE)
-                views.setTextViewText(R.id.budget_spent, "صرفت " + Store.money(spent))
-                views.setTextViewText(R.id.budget_left, "متبقي " + Store.money(left))
+                views.setTextViewText(R.id.budget_spent, "\u200Fصرفت " + Store.money(spent))
+                views.setTextViewText(R.id.budget_left, "\u200Fمتبقي " + Store.money(left))
             }
             return views
         }

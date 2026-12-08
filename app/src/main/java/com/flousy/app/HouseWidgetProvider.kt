@@ -54,7 +54,7 @@ class HouseWidgetProvider : AppWidgetProvider() {
             for (i in 0 until MAX_ROWS) {
                 if (i < items.size) {
                     val item = items[i]
-                    val label = if (item.price > 0) item.title + " · " + Store.money(item.price) else if (Store.pricing(item)) item.title + " · بيتسعّر..." else item.title
+                    val label = "\u200F" + if (item.price > 0) item.title + " · " + Store.money(item.price) else if (Store.pricing(item)) item.title + " · بيتسعّر..." else item.title
                     views.setViewVisibility(ROW_IDS[i], View.VISIBLE)
                     views.setTextViewText(TXT_IDS[i], label)
                     val flags = if (item.done) Paint.STRIKE_THRU_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG else Paint.ANTI_ALIAS_FLAG

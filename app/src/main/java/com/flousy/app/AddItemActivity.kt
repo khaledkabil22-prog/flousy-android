@@ -29,7 +29,7 @@ class AddItemActivity : Activity() {
         root.addView(title)
 
         val name = EditText(this)
-        name.hint = "اسم الحاجة"
+        name.hint = "الطلب"
         root.addView(name)
 
         val note = TextView(this)
@@ -50,12 +50,19 @@ class AddItemActivity : Activity() {
                 Toast.makeText(this, "اكتب اسم الحاجة", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            Store.addItem(this, t)
+            val q = Store.parseQuick(t)
+            if (q.first.isEmpty()) {
+                Toast.makeText(this, "اكتب اسم الحاجة", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            Store.addItem(this, q.first, q.second)
             Toast.makeText(this, "اتضافت", Toast.LENGTH_SHORT).show()
             finish()
         }
 
         setContentView(root)
+        fun walk(v: View) { if (v is TextView) v.typeface = Fonts.get(this, v.typeface?.isBold == true); if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i)) }
+        walk(root)
         name.requestFocus()
     }
 

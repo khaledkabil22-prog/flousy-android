@@ -51,7 +51,7 @@ class WidgetTest {
         Store.setBudget(ctx, 4500)
         Store.addExpense(ctx, "ساندوتش", 405)
         val root = BudgetWidgetProvider.build(ctx).apply(ctx, FrameLayout(ctx))
-        assertEquals("4,095 ج.م", root.findViewById<TextView>(R.id.budget_big).text.toString())
+        assertEquals("\u200F4,095\u00A0ج.م", root.findViewById<TextView>(R.id.budget_big).text.toString())
         assertTrue(root.findViewById<TextView>(R.id.budget_spent).text.toString().contains("405"))
         assertEquals(View.VISIBLE, root.findViewById<View>(R.id.budget_bar).visibility)
         val bar = root.findViewById<ProgressBar>(R.id.budget_bar)

@@ -100,6 +100,21 @@ object Reminders {
             .setStyle(Notification.BigTextStyle().bigText(MSG))
             .setContentIntent(open)
             .setAutoCancel(true)
+            .addAction(
+                Notification.Action.Builder(
+                    android.graphics.drawable.Icon.createWithResource(c, R.drawable.ic_stat_wallet), "صرفت",
+                    PendingIntent.getActivity(
+                        c, 704, Intent(c, MainActivity::class.java).putExtra("open_add", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                ).build()
+            )
+            .addAction(
+                Notification.Action.Builder(
+                    android.graphics.drawable.Icon.createWithResource(c, R.drawable.ic_stat_wallet), "مصرفت",
+                    PendingIntent.getBroadcast(c, 705, Intent(c, DismissReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                ).build()
+            )
         if (Build.VERSION.SDK_INT < 26) b.setSound(soundUri(c))
         try {
             nm.notify(1, b.build())
@@ -132,5 +147,12 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Reminders.schedule(context)
         Reminders.scheduleSync(context)
+    }
+}
+
+class DismissReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(1)
     }
 }

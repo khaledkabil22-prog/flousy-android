@@ -42,6 +42,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        root.textDirection = View.TEXT_DIRECTION_RTL
         root.setBackgroundColor(bg)
 
         root.addView(header())
@@ -68,6 +69,7 @@ class MainActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
 
+        rootView = root
         setContentView(root)
         renderTabs()
         render()
@@ -77,6 +79,37 @@ class MainActivity : Activity() {
     }
 
     private var askedNotif = false
+    private var quickName: EditText? = null
+    private var wantAdd = false
+    private lateinit var rootView: View
+
+    private fun applyFont(v: View) {
+        if (v is TextView) {
+            val bold = v.typeface?.isBold == true
+            v.typeface = Fonts.get(this, bold)
+        }
+        if (v is ViewGroup) for (i in 0 until v.childCount) applyFont(v.getChildAt(i))
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
+    private fun handleOpenAdd() {
+        if (intent?.getBooleanExtra("open_add", false) == true) {
+            intent.removeExtra("open_add")
+            tab = 0
+            renderTabs()
+            render()
+            quickName?.let { f ->
+                f.requestFocus()
+                f.postDelayed({
+                    (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(f, 0)
+                }, 250)
+            }
+        }
+    }
     private var downX = 0f
     private var downY = 0f
 
@@ -102,6 +135,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        handleOpenAdd()
         if (android.os.Build.VERSION.SDK_INT >= 33 && !askedNotif &&
             checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
@@ -120,14 +154,10 @@ class MainActivity : Activity() {
         wrap.setPadding(dp(16), dp(14), dp(16), dp(12))
         wrap.gravity = Gravity.CENTER_VERTICAL
 
-        val logo = TextView(this)
-        logo.text = "ف"
-        logo.textSize = 16f
-        logo.gravity = Gravity.CENTER
-        logo.setTextColor(0xFFFFFFFF.toInt())
-        logo.setTypeface(null, Typeface.BOLD)
-        logo.background = rounded(accent, 10)
-        wrap.addView(logo, LinearLayout.LayoutParams(dp(30), dp(30)))
+        val logo = android.widget.ImageView(this)
+        logo.setImageResource(R.drawable.logo_mark)
+        logo.contentDescription = "فلوسي"
+        wrap.addView(logo, LinearLayout.LayoutParams(dp(32), dp(32)))
 
         val name = TextView(this)
         name.text = "فلوسي"
@@ -175,6 +205,11 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
+        renderInner()
+        applyFont(rootView)
+    }
+
+    private fun renderInner() {
         content.removeAllViews()
         when (tab) {
             0 -> todayScreen()
@@ -192,6 +227,7 @@ class MainActivity : Activity() {
         val total = today.sumOf { it.amount }
 
         content.addView(allowanceCard())
+        content.addView(lastThreeCard())
 
         val adv = Store.advice(this)
         if (adv.isNotEmpty()) {
@@ -204,7 +240,7 @@ class MainActivity : Activity() {
         val c1 = card()
         c1.addView(label("مصاريف النهاردة"))
         val big = TextView(this)
-        big.text = Store.money(total) + " ج.م"
+        big.text = Store.money(total) + Store.CUR
         big.textSize = 30f
         big.setTextColor(textMain)
         big.setTypeface(null, Typeface.BOLD)
@@ -214,13 +250,19 @@ class MainActivity : Activity() {
 
         val c2 = card()
         c2.addView(label("سجّل مصروف"))
-        val name = edit("اسم المصروف")
+        val name = edit("اسم المصروف (أو اكتب: بقالة 50)")
         val amount = edit("المبلغ", true)
+        quickName = name
         c2.addView(name)
         c2.addView(amount)
         c2.addView(primary("سجّل") {
-            val t = name.text.toString().trim()
-            val a = Store.parseNum(amount.text.toString())
+            var t = name.text.toString().trim()
+            var a = Store.parseNum(amount.text.toString())
+            if (a <= 0L) {
+                val q = Store.parseQuick(t)
+                t = q.first
+                a = q.second
+            }
             if (t.isEmpty() || a <= 0L) {
                 Toast.makeText(this, "اكتب الاسم والمبلغ", Toast.LENGTH_SHORT).show()
             } else {
@@ -240,6 +282,39 @@ class MainActivity : Activity() {
         content.addView(c3)
     }
 
+    private fun lastThreeCard(): LinearLayout {
+        val c = card()
+        c.addView(label("آخر الحركات"))
+        data class Tx(val title: String, val amount: Long, val at: Long, val income: Boolean)
+        val all = Store.expenses(this).map { Tx(it.title, it.amount, it.at, false) } +
+            Store.incomes(this).map { Tx(it.title, it.amount, it.at, true) }
+        val last = all.sortedByDescending { it.at }.take(3)
+        if (last.isEmpty()) {
+            c.addView(label("مفيش حركات لسه", true))
+        } else {
+            last.forEach { tx ->
+                val row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                row.gravity = Gravity.CENTER_VERTICAL
+                row.setPadding(0, dp(6), 0, dp(6))
+                val t = TextView(this)
+                t.text = tx.title
+                t.textSize = 13f
+                t.setTextColor(textMain)
+                row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                val v = TextView(this)
+                v.text = (if (tx.income) "+" else "-") + Store.money(tx.amount) + Store.CUR
+                v.textSize = 13f
+                v.setTextColor(if (tx.income) accent else 0xFFC0392B.toInt())
+                v.setTypeface(null, Typeface.BOLD)
+                row.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.marginStart = dp(12) })
+                c.addView(row)
+            }
+        }
+        return c
+    }
+
     private fun allowanceCard(): LinearLayout {
         val c = card()
         val weekly = Store.weeklyBudget(this)
@@ -251,7 +326,7 @@ class MainActivity : Activity() {
         } else {
             val over = spentW > weekly
             val big = TextView(this)
-            big.text = if (over) "عديت بـ " + Store.money(spentW - weekly) + " ج.م" else Store.money(weekly - spentW) + " ج.م"
+            big.text = if (over) "عديت بـ " + Store.money(spentW - weekly) + Store.CUR else Store.money(weekly - spentW) + Store.CUR
             big.textSize = 28f
             big.setTextColor(if (over) 0xFFC0392B.toInt() else accent)
             big.setTypeface(null, Typeface.BOLD)
@@ -278,7 +353,7 @@ class MainActivity : Activity() {
         c.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).also { it.topMargin = dp(10); it.bottomMargin = dp(8) })
         if (budget > 0L) {
             val spentM = Store.spentThisMonth(this)
-            c.addView(label("ميزانية الشهر: متبقي " + Store.money((budget - spentM).coerceAtLeast(0L)) + " من " + Store.money(budget) + " ج.م", true))
+            c.addView(label("ميزانية الشهر: متبقي " + Store.money((budget - spentM).coerceAtLeast(0L)) + " من " + Store.money(budget) + Store.CUR, true))
         } else {
             c.addView(label("ميزانية الشهر: لسه متحددتش (من الإعدادات)", true))
         }
@@ -329,7 +404,7 @@ class MainActivity : Activity() {
         } else {
             val left = (budget - spent).coerceAtLeast(0L)
             val big = TextView(this)
-            big.text = Store.money(left) + " ج.م"
+            big.text = Store.money(left) + Store.CUR
             big.textSize = 28f
             big.setTextColor(accent)
             big.setTypeface(null, Typeface.BOLD)
@@ -360,7 +435,7 @@ class MainActivity : Activity() {
 
         val c1 = card()
         c1.addView(label("ضيف حاجة للبيت"))
-        val name = edit("اسم الحاجة")
+        val name = edit("الطلب (أو: زيت 95)")
         c1.addView(name)
         c1.addView(label("اكتب الاسم بس، والسعر بيتحط لوحده.", true))
         c1.addView(primary("ضيف") {
@@ -368,8 +443,13 @@ class MainActivity : Activity() {
             if (t.isEmpty()) {
                 Toast.makeText(this, "اكتب اسم الحاجة", Toast.LENGTH_SHORT).show()
             } else {
-                Store.addItem(this, t)
-                render()
+                val q = Store.parseQuick(t)
+                if (q.first.isEmpty()) {
+                    Toast.makeText(this, "اكتب اسم الحاجة", Toast.LENGTH_SHORT).show()
+                } else {
+                    Store.addItem(this, q.first, q.second)
+                    render()
+                }
             }
         })
         content.addView(c1)
@@ -389,7 +469,7 @@ class MainActivity : Activity() {
 
                 val cb = CheckBox(this)
                 cb.isChecked = item.done
-                cb.text = item.title + if (item.price > 0) " · " + Store.money(item.price) + " ج.م" else if (Store.pricing(item)) " · بيتسعّر..." else ""
+                cb.text = item.title + if (item.price > 0) " · " + Store.money(item.price) + Store.CUR else if (Store.pricing(item)) " · بيتسعّر..." else ""
                 cb.textSize = 13f
                 cb.setTextColor(if (item.done) textMut else textMain)
                 if (item.done) cb.paintFlags = cb.paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
@@ -417,7 +497,7 @@ class MainActivity : Activity() {
                     c2.addView(label(item.source, true))
                 }
             }
-            c2.addView(label("إجمالي " + Store.money(total) + " ج.م", true))
+            c2.addView(label("إجمالي " + Store.money(total) + Store.CUR, true))
         }
         content.addView(c2)
     }
@@ -480,11 +560,11 @@ class MainActivity : Activity() {
                 t.setTextColor(textMain)
                 row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 val v = TextView(this)
-                v.text = Store.money(inc.amount) + " ج.م"
+                v.text = Store.money(inc.amount) + Store.CUR
                 v.textSize = 13f
                 v.setTextColor(accent)
                 v.setTypeface(null, Typeface.BOLD)
-                row.addView(v)
+                row.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.marginStart = dp(12) })
                 val del = TextView(this)
                 del.text = "×"
                 del.textSize = 18f
@@ -648,11 +728,11 @@ class MainActivity : Activity() {
         row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         val v = TextView(this)
-        v.text = Store.money(e.amount) + " ج.م"
+        v.text = Store.money(e.amount) + Store.CUR
         v.textSize = 13f
         v.setTextColor(accent)
         v.setTypeface(null, Typeface.BOLD)
-        row.addView(v)
+        row.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.marginStart = dp(12) })
 
         val del = TextView(this)
         del.text = "×"
