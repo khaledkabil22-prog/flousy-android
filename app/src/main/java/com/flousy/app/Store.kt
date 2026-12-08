@@ -103,86 +103,17 @@ object Store {
     fun rolledUpTo(c: Context): Long = p(c).getLong("rolled", 0L)
     fun setRolledUpTo(c: Context, v: Long) { p(c).edit().putLong("rolled", v).apply() }
 
-    // ---- savings goal (defaults to the phone goal; Instinct or the user can change it) ----
-    fun goalName(c: Context): String = p(c).getString("goal_name", "") ?: ""
-    fun goalTarget(c: Context): Long = p(c).getLong("goal_target", 0L)
-    fun goalAt(c: Context): Long = p(c).getLong("goal_at", 0L)
-    fun goalBy(c: Context): String = p(c).getString("goal_by", "") ?: ""
-
-    fun setGoalRaw(c: Context, name: String, target: Long, at: Long, by: String) {
-        p(c).edit().putString("goal_name", name).putLong("goal_target", target).putLong("goal_at", at).putString("goal_by", by).apply()
+    // ---- sync credential: kept encrypted on this phone, never in the build ----
+    fun syncToken(c: Context): String = Secret.get(c)
+    fun setSyncToken(c: Context, v: String) {
+        Secret.put(c, v.trim())
+        if (v.isBlank()) setSyncStatus(c, "none")
     }
-
-    /** A goal only counts when it came with a set time, so a stale local copy can never win. */
-    fun goalShown(c: Context): Boolean = goalAt(c) > 0L && goalName(c).isNotEmpty() && goalTarget(c) > 0L
-
-    fun setGoal(c: Context, name: String, target: Long) {
-        setGoalRaw(c, name, target, System.currentTimeMillis(), "user")
-        Sync.touch(c)
+    fun syncStatus(c: Context): String = p(c).getString("sync_status", "none") ?: "none"
+    fun setSyncStatus(c: Context, v: String) {
+        p(c).edit().putString("sync_status", v).putLong("sync_checked", System.currentTimeMillis()).apply()
     }
-
-    /** Honest rate: average of the last up to 4 finished weeks (zero weeks count). Null with fewer than 2 finished weeks. */
-    fun savingsRate(c: Context): Pair<Int, Long>? {
-        val first = p(c).getLong("rolled_first", 0L)
-        val upTo = rolledUpTo(c)
-        if (first <= 0L || upTo <= first) return null
-        val weeks = Math.round((upTo - first) / (7.0 * 86400000.0)).toInt()
-        if (weeks < 2) return null
-        val n = minOf(4, weeks)
-        val from = upTo - n * 7L * 86400000L - 3600000L * 12
-        val sum = savingsLog(c).filter { it.kind == "week" && it.weekStart >= from }.sumOf { it.amount }
-        return Pair(n, sum / n)
-    }
-
-    fun addSavingsManual(c: Context, amount: Long, note: String = "") {
-        if (amount == 0L) return
-        val list = savingsLog(c)
-        var id = System.currentTimeMillis()
-        while (list.any { it.id == id }) id += 1
-        list.add(Saving(id, System.currentTimeMillis(), amount, "manual", note, 0L))
-        saveSavingsLog(c, list)
-        Sync.touch(c)
-    }
-
-    private fun nextWeek(start: Long): Long {
-        val cal = Calendar.getInstance().apply { timeInMillis = start }
-        cal.add(Calendar.DAY_OF_YEAR, 7)
-        return cal.timeInMillis
-    }
-
-    /** Adds the unspent part of every finished week to savings, once per week. Safe to call any time. */
-    const val SAVINGS_ON = true
-
-    fun rollover(c: Context, now: Long = System.currentTimeMillis()) {
-        if (!SAVINGS_ON) return
-        synchronized(this) {
-            val cur = weekStart(now)
-            var upTo = rolledUpTo(c)
-            if (upTo <= 0L) { setRolledUpTo(c, cur); p(c).edit().putLong("rolled_first", cur).apply(); return }
-            if (upTo >= cur) return
-            val weekly = if (allowanceAt(c) > 0L) weeklyBudget(c) else 0L
-            val log = savingsLog(c)
-            val ex = expenses(c)
-            var guard = 0
-            var changed = false
-            while (upTo < cur && guard < 520) {
-                val end = nextWeek(upTo)
-                if (weekly > 0L && log.none { it.kind == "week" && it.weekStart == upTo }) {
-                    val spent = ex.filter { it.at >= upTo && it.at < end }.sumOf { it.amount }
-                    val left = weekly - spent
-                    if (left > 0L) {
-                        log.add(Saving(upTo, end, left, "week", "", upTo))
-                        changed = true
-                    }
-                }
-                upTo = end
-                guard++
-            }
-            if (changed) saveSavingsLog(c, log)
-            setRolledUpTo(c, upTo)
-            if (changed) Sync.touch(c)
-        }
-    }
+    fun syncChecked(c: Context): Long = p(c).getLong("sync_checked", 0L)
 
     fun isDirty(c: Context): Boolean = p(c).getBoolean("dirty", false)
     fun clearDirty(c: Context) { p(c).edit().putBoolean("dirty", false).apply() }

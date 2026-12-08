@@ -125,7 +125,6 @@ object Reminders {
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        Store.rollover(context)
         Reminders.notifyNow(context)
         Reminders.schedule(context)
     }

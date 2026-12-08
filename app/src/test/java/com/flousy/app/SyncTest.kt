@@ -144,66 +144,6 @@ class SyncTest {
         assertEquals(1, Store.expenses(ctx).size)
     }
 
-    private fun cal(y: Int, mo: Int, d: Int, h: Int = 12) = Calendar.getInstance().apply { set(y, mo, d, h, 0, 0) }.timeInMillis
-
-    @Test fun weeklyLeftoverRollsIntoSavingsOnce() {
-        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
-        Store.rollover(ctx, cal(2026, 11, 7))
-        Store.setWeeklyBudget(ctx, 800)
-        Store.saveExpenses(ctx, listOf(Expense(1, "a", 300, cal(2026, 11, 8))))
-        val w2 = cal(2026, 11, 14)
-        Store.rollover(ctx, w2)
-        assertEquals(500L, Store.savingsBalance(ctx))
-        Store.rollover(ctx, w2)
-        Store.rollover(ctx, cal(2026, 11, 15))
-        assertEquals(500L, Store.savingsBalance(ctx))
-        Store.rollover(ctx, cal(2026, 11, 29))
-        assertEquals(500L + 800L + 800L, Store.savingsBalance(ctx))
-        val rate = Store.savingsRate(ctx)!!
-        assertEquals(3, rate.first)
-        assertEquals(700L, rate.second)
-    }
-
-    @Test fun overspentWeekAddsNothingAndManualWorks() {
-        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
-        Store.rollover(ctx, cal(2026, 11, 7))
-        Store.setWeeklyBudget(ctx, 800)
-        Store.saveExpenses(ctx, listOf(Expense(1, "a", 1000, cal(2026, 11, 8))))
-        Store.rollover(ctx, cal(2026, 11, 14))
-        assertEquals(0L, Store.savingsBalance(ctx))
-        Store.addSavingsManual(ctx, 200)
-        Store.addSavingsManual(ctx, -50)
-        assertEquals(150L, Store.savingsBalance(ctx))
-        assertEquals(150L, Sync.snapshot(ctx).getLong("savings"))
-    }
-
-    @Test fun goalComesFromTheFileAndStaleLocalNeverWins() {
-        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
-        assertFalse(Store.goalShown(ctx))
-        assertEquals("", Store.goalName(ctx))
-        assertEquals(0L, Store.goalTarget(ctx))
-        val snap = Sync.snapshot(ctx)
-        assertEquals("", snap.optString("savings_goal_name"))
-        assertEquals(0L, snap.getLong("savings_goal_target"))
-        // the file carries the real goal
-        val remote = JSONObject(Sync.snapshot(ctx).toString())
-        remote.put("savings_goal_name", "عجلة").put("savings_goal_target", 10000)
-            .put("savings_goal_by", "instinct").put("savings_goal_set_at", 1796764030823L)
-        Sync.merge(ctx, remote)
-        assertTrue(Store.goalShown(ctx))
-        assertEquals("عجلة", Store.goalName(ctx))
-        assertEquals(10000L, Store.goalTarget(ctx))
-        // a phone still holding the old phone goal with no set time cannot win or come back
-        val stale = JSONObject().put("savings_goal_name", "تليفون جديد").put("savings_goal_target", 35000).put("savings_goal_set_at", 0L)
-        Sync.merge(ctx, stale)
-        assertEquals("عجلة", Store.goalName(ctx))
-        assertEquals(10000L, Store.goalTarget(ctx))
-        // his own edit wins until something newer arrives
-        Store.setGoal(ctx, "لابتوب", 20000)
-        Sync.merge(ctx, remote)
-        assertEquals("لابتوب", Store.goalName(ctx))
-    }
-
     @Test fun legacyAllowanceIsKeptButNeverLabelledInstinct() {
         ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
         val remote = JSONObject(Sync.snapshot(ctx).toString())
@@ -253,8 +193,7 @@ class SyncTest {
         assertEquals(0L, Store.weeklyBudget(ctx))
         assertFalse(Store.allowanceShown(ctx))
         assertEquals(0L, Sync.snapshot(ctx).getLong("weekly_budget"))
-        // and it can never render as a limit of zero: nothing moves in savings either
-        Store.rollover(ctx, System.currentTimeMillis())
+        // and it can never render as a limit of zero
         assertEquals(0L, Store.savingsBalance(ctx))
         // a sourced allowance cleared later by a newer timestamp also stays cleared
         Store.setAllowanceRaw(ctx, 9000, "instinct", 1000L, "note")
@@ -278,35 +217,41 @@ class SyncTest {
         assertEquals("سبب", s2.optString("allowance_note"))
     }
 
-    @Test fun unsourcedGoalIsNeverUploaded() {
+    @Test fun snapshotHasNoGoalKeysAtAll() {
         ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
-        Store.setGoalRaw(ctx, "تليفون جديد", 35000L, 0L, "")
-        assertFalse(Store.goalShown(ctx))
         val s = Sync.snapshot(ctx)
-        assertEquals("", s.optString("savings_goal_name"))
-        assertEquals(0L, s.getLong("savings_goal_target"))
-        assertEquals("", s.optString("savings_goal_by"))
+        for (k in listOf("savings_goal_name", "savings_goal_target", "savings_goal_set_at", "savings_goal_by")) {
+            assertFalse("snapshot must not carry " + k, s.has(k))
+        }
     }
 
-    @Test fun savingsBalanceSurvivesGoalChanges() {
+    @Test fun savingsDataFromTheFileRoundTripsUntouched() {
         ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
-        Store.addSavingsManual(ctx, 2500, "تحويش")
-        assertEquals(2500L, Store.savingsBalance(ctx))
-        val bike = JSONObject().put("savings_goal_name", "عجلة").put("savings_goal_target", 10000)
+        // whatever the file already holds is carried, never invented and never doubled
+        val file = JSONObject().put("savings", 2500).put("rolled_up_to", 1796764000000L)
+            .put("savings_log", org.json.JSONArray().put(JSONObject().put("id", 11L).put("at", 1796764000000L)
+                .put("amount", 2500).put("kind", "manual").put("note", "تحويش").put("week_start", 0L)))
+            .put("savings_goal_name", "عجلة").put("savings_goal_target", 10000)
             .put("savings_goal_by", "instinct").put("savings_goal_set_at", 1796764030823L)
-        Sync.merge(ctx, bike)
-        assertEquals(2500L, Store.savingsBalance(ctx))
-        assertEquals(1, Store.savingsLog(ctx).size)
-        assertEquals("عجلة", Store.goalName(ctx))
-        Store.setGoal(ctx, "لابتوب", 20000)
+        Sync.merge(ctx, file)
         assertEquals(2500L, Store.savingsBalance(ctx))
         assertEquals(1, Store.savingsLog(ctx).size)
         val snap = Sync.snapshot(ctx)
         assertEquals(2500L, snap.getLong("savings"))
         assertEquals(1, snap.getJSONArray("savings_log").length())
-        // a sync that brings the same log back must not double it
+        assertEquals(1796764000000L, snap.getLong("rolled_up_to"))
+        for (k in listOf("savings_goal_name", "savings_goal_target", "savings_goal_set_at", "savings_goal_by")) {
+            assertFalse("upload must not carry " + k, snap.has(k))
+        }
         Sync.merge(ctx, JSONObject(snap.toString()))
         assertEquals(2500L, Store.savingsBalance(ctx))
         assertEquals(1, Store.savingsLog(ctx).size)
+    }
+
+    @Test fun noTokenIsInTheBuildAndStatusStaysHonest() {
+        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
+        assertEquals("", Store.syncToken(ctx))
+        assertEquals("none", Store.syncStatus(ctx))
+        assertFalse(Sync.active(ctx))
     }
 }

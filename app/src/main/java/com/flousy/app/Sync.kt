@@ -18,13 +18,13 @@ object Sync {
     private val lock = Any()
     @Volatile private var pending = false
 
-    private fun token(): String = BuildConfig.SYNC_TOKEN.reversed()
+    private fun token(c: Context): String = Store.syncToken(c)
 
-    fun active(): Boolean = enabled && token().isNotBlank()
+    fun active(c: Context): Boolean = enabled && token(c).isNotBlank()
 
     /** Called after any local change: push soon, debounced. */
     fun touch(c: Context) {
-        if (!active()) return
+        if (!active(c)) return
         val ctx = c.applicationContext
         if (pending) return
         pending = true
@@ -39,7 +39,7 @@ object Sync {
     }
 
     fun syncAsync(c: Context, done: (() -> Unit)? = null) {
-        if (!active()) return
+        if (!active(c)) return
         val ctx = c.applicationContext
         Thread {
             val ok = syncNow(ctx)
@@ -49,12 +49,12 @@ object Sync {
 
     private class Remote(val json: JSONObject?, val sha: String?)
 
-    private fun request(method: String, path: String, body: String?): Pair<Int, String> {
+    private fun request(method: String, path: String, body: String?, tok: String): Pair<Int, String> {
         val conn = URL(BASE + path).openConnection() as HttpURLConnection
         conn.requestMethod = method
         conn.connectTimeout = 15000
         conn.readTimeout = 20000
-        conn.setRequestProperty("Authorization", "Bearer " + token())
+        conn.setRequestProperty("Authorization", "Bearer " + tok)
         conn.setRequestProperty("Accept", "application/vnd.github+json")
         conn.setRequestProperty("User-Agent", "flousy-android")
         if (body != null) {
@@ -69,8 +69,8 @@ object Sync {
         return Pair(code, text)
     }
 
-    private fun fetch(path: String): Remote? {
-        val (code, text) = request("GET", path, null)
+    private fun fetch(path: String, tok: String): Remote? {
+        val (code, text) = request("GET", path, null, tok)
         if (code == 404) return Remote(null, null)
         if (code !in 200..299) return null
         val o = JSONObject(text)
@@ -79,20 +79,33 @@ object Sync {
     }
 
     fun syncNow(c: Context): Boolean {
-        if (!active()) return false
+        if (!enabled) return false
+        val tok = token(c)
+        if (tok.isBlank()) {
+            Store.setSyncStatus(c, "none")
+            return false
+        }
         synchronized(lock) {
             try {
-                Store.rollover(c)
-                val remote = fetch("data.json") ?: return false
+                val remote = fetch("data.json", tok)
+                if (remote == null) {
+                    Store.setSyncStatus(c, "fail")
+                    return false
+                }
                 if (remote.json != null) merge(c, remote.json)
                 val body = JSONObject()
                     .put("message", "sync from phone")
                     .put("content", Base64.encodeToString(snapshot(c).toString(2).toByteArray(Charsets.UTF_8), Base64.NO_WRAP))
                 if (remote.sha != null) body.put("sha", remote.sha)
-                val (code, _) = request("PUT", "data.json", body.toString())
-                if (code in 200..299) Store.clearDirty(c)
+                val (code, _) = request("PUT", "data.json", body.toString(), tok)
+                if (code in 200..299) {
+                    Store.clearDirty(c)
+                    Store.setSyncStatus(c, "ok")
+                } else {
+                    Store.setSyncStatus(c, "fail")
+                }
                 try {
-                    val adv = fetch("advice.json")
+                    val adv = fetch("advice.json", tok)
                     val card = adv?.json?.optString("card", "") ?: ""
                     if (card.isNotEmpty()) Store.setAdvice(c, card)
                 } catch (e: Exception) {
@@ -100,8 +113,28 @@ object Sync {
                 Widgets.refreshAll(c)
                 return code in 200..299
             } catch (e: Exception) {
+                Store.setSyncStatus(c, "fail")
                 return false
             }
+        }
+    }
+
+    /** Does the saved token really reach the data repo? Used by the settings status line. */
+    fun check(c: Context): Boolean {
+        if (!enabled) return false
+        val tok = token(c)
+        if (tok.isBlank()) {
+            Store.setSyncStatus(c, "none")
+            return false
+        }
+        return try {
+            val (code, _) = request("GET", "data.json", null, tok)
+            val ok = code in 200..299
+            Store.setSyncStatus(c, if (ok) "ok" else "fail")
+            ok
+        } catch (e: Exception) {
+            Store.setSyncStatus(c, "fail")
+            false
         }
     }
 
@@ -140,10 +173,7 @@ object Sync {
             .put("allowance_set_at", Store.allowanceAt(c))
             .put("allowance_by", if (Store.allowanceAt(c) > 0L) Store.allowanceBy(c) else "")
             .put("savings", Store.savingsBalance(c)).put("rolled_up_to", Store.rolledUpTo(c))
-            .put("savings_goal_name", if (Store.goalAt(c) > 0L) Store.goalName(c) else "")
-            .put("savings_goal_target", if (Store.goalAt(c) > 0L) Store.goalTarget(c) else 0L)
-            .put("savings_goal_set_at", Store.goalAt(c))
-            .put("savings_goal_by", if (Store.goalAt(c) > 0L) Store.goalBy(c) else "").put("expenses", ex).put("incomes", inc)
+            .put("expenses", ex).put("incomes", inc)
             .put("items", items).put("savings_log", sl).put("deleted", del).put("settings", st)
     }
 
@@ -230,12 +260,6 @@ object Sync {
         }
         val rr = r.optLong("rolled_up_to", 0L)
         if (rr > Store.rolledUpTo(c)) Store.setRolledUpTo(c, rr)
-        // The goal follows the same rule as the allowance: the newer set time wins, including a clear.
-        val gAt = r.optLong("savings_goal_set_at", 0L)
-        if (gAt > Store.goalAt(c)) {
-            Store.setGoalRaw(c, r.optString("savings_goal_name", ""), r.optLong("savings_goal_target", 0L), gAt, r.optString("savings_goal_by", "instinct").ifEmpty { "instinct" })
-        }
-
         // An allowance only counts when it says who set it and when. A number with no source is
         // kept so a sync never wipes it, but it is never labelled as mine.
         val rAt = r.optLong("allowance_set_at", 0L)

@@ -135,7 +135,6 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        Store.rollover(this)
         handleOpenAdd()
         if (android.os.Build.VERSION.SDK_INT >= 33 && !askedNotif &&
             checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -228,7 +227,6 @@ class MainActivity : Activity() {
         val total = today.sumOf { it.amount }
 
         if (Store.allowanceShown(this)) content.addView(allowanceCard())
-        content.addView(savingsCard())
         content.addView(lastThreeCard())
 
         val adv = Store.advice(this)
@@ -282,114 +280,6 @@ class MainActivity : Activity() {
             today.forEach { c3.addView(expenseRow(it)) }
         }
         content.addView(c3)
-    }
-
-    private fun savingsCard(): LinearLayout {
-        val c = card()
-        val bal = Store.savingsBalance(this)
-        val hasGoal = Store.goalShown(this)
-        val target = if (hasGoal) Store.goalTarget(this) else 0L
-        c.addView(label(if (hasGoal) "التحويش · " + Store.goalName(this) else "التحويش"))
-        val big = TextView(this)
-        big.text = Store.amountSpan(bal, 0.5f)
-        big.textSize = 28f
-        big.setTextColor(accent)
-        big.setTypeface(null, Typeface.BOLD)
-        c.addView(big)
-        if (!hasGoal) {
-            c.addView(label("مفيش هدف متحدد لسه. اضغط الهدف وحدده.", true))
-        }
-        if (target > 0L) {
-            val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
-            bar.max = 100
-            bar.progress = ((bal.toDouble() / target.toDouble()) * 100).toInt().coerceIn(0, 100)
-            c.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)).also { it.topMargin = dp(6); it.bottomMargin = dp(6) })
-            val left = (target - bal).coerceAtLeast(0L)
-            c.addView(label(if (left == 0L) "وصلت للهدف" else "باقي " + Store.money(left) + Store.CUR + " من " + Store.money(target) + Store.CUR, true))
-            val rate = Store.savingsRate(this)
-            if (rate != null && rate.second > 0L && left > 0L) {
-                val weeks = Math.ceil(left.toDouble() / rate.second.toDouble()).toInt()
-                c.addView(label("على آخر " + rate.first + " أسابيع بتحوش " + Store.money(rate.second) + Store.CUR + " في الأسبوع، يعني حوالي " + weeks + " أسبوع", true))
-            }
-        }
-        c.addView(label(
-            if (Store.allowanceShown(this)) "الفاضل من المصروف الأسبوعي بيتضاف هنا لوحده كل سبت بالليل"
-            else "بتضيف هنا اللي بتقدر تحوشه، وبتشوف باقي كام على الهدف.", true))
-        val btns = LinearLayout(this)
-        btns.orientation = LinearLayout.HORIZONTAL
-        btns.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        val add = primary("ضيف") { askSavings(true) }
-        val sub = primary("اسحب") { askSavings(false) }
-        btns.addView(add, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).also { it.marginEnd = dp(6) })
-        btns.addView(sub, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).also { it.marginEnd = dp(6) })
-        btns.addView(primary("الهدف") { askGoal() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        c.addView(btns)
-        val hist = Store.savingsLog(this).sortedByDescending { it.at }.take(4)
-        if (hist.isNotEmpty()) {
-            c.addView(label("آخر حاجات دخلت التحويش", true))
-            hist.forEach { e ->
-                val row = LinearLayout(this)
-                row.orientation = LinearLayout.HORIZONTAL
-                row.layoutDirection = View.LAYOUT_DIRECTION_RTL
-                row.setPadding(0, dp(4), 0, dp(4))
-                val t = TextView(this)
-                t.text = (if (e.kind == "week") "فاضل الأسبوع" else if (e.note.isNotEmpty()) e.note else if (e.amount >= 0) "إضافة" else "سحب") + " · " + dateLabel(e.at)
-                t.textSize = 12f
-                t.setTextColor(textMut)
-                row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                val v = TextView(this)
-                v.text = Store.amountSpan(Math.abs(e.amount), 0.65f, if (e.amount >= 0) "+" else "-")
-                v.textSize = 12f
-                v.setTextColor(if (e.amount >= 0) accent else 0xFFC0392B.toInt())
-                v.setTypeface(null, Typeface.BOLD)
-                row.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.marginStart = dp(12) })
-                c.addView(row)
-            }
-        }
-        return c
-    }
-
-    private fun askGoal() {
-        val box = LinearLayout(this)
-        box.orientation = LinearLayout.VERTICAL
-        val n = edit("اسم الهدف")
-        n.setText(Store.goalName(this))
-        val t = edit("المبلغ المطلوب", true)
-        t.setText(Store.goalTarget(this).toString())
-        box.addView(n)
-        box.addView(t)
-        android.app.AlertDialog.Builder(this)
-            .setTitle("هدف التحويش")
-            .setView(box)
-            .setPositiveButton("احفظ") { _, _ ->
-                val name = n.text.toString().trim()
-                if (name.isNotEmpty()) Store.setGoal(this, name, Store.parseNum(t.text.toString()))
-                render()
-            }
-            .setNegativeButton("إلغاء", null)
-            .show()
-    }
-
-    private fun askSavings(add: Boolean) {
-        val input = EditText(this)
-        input.inputType = InputType.TYPE_CLASS_NUMBER
-        input.hint = "المبلغ"
-        android.app.AlertDialog.Builder(this)
-            .setTitle(if (add) "ضيف للتحويش" else "اسحب من التحويش")
-            .setView(input)
-            .setPositiveButton("تمام") { _, _ ->
-                val v = Store.parseNum(input.text.toString())
-                if (v > 0L) {
-                    if (!add && v > Store.savingsBalance(this)) {
-                        Toast.makeText(this, "المبلغ أكبر من التحويش", Toast.LENGTH_SHORT).show()
-                    } else {
-                        Store.addSavingsManual(this, if (add) v else -v)
-                        render()
-                    }
-                }
-            }
-            .setNegativeButton("إلغاء", null)
-            .show()
     }
 
     private fun lastThreeCard(): LinearLayout {
@@ -755,9 +645,59 @@ class MainActivity : Activity() {
         c2.addView(label("طلبات البيت وميزانية الشهر ليهم ودجت على الشاشة الرئيسية. ضغط مطول على الشاشة، اختار ودجت، وبعدين فلوسي.", true))
         content.addView(c2)
 
+        val cs = card()
+        cs.addView(label("المزامنة"))
+        val hasTok = Store.syncToken(this).isNotBlank()
+        val st = Store.syncStatus(this)
+        val checked = Store.syncChecked(this)
+        val when_ = if (checked > 0L) " · آخر محاولة " + dateLabel(checked) else ""
+        if (!hasTok) {
+            cs.addView(label("مفيش توكن جوه التطبيق خالص، وكل حاجة بتتسجل على تليفونك. لو عايز مزامنة مع ملفك، اعمل توكن GitHub للريبو بتاعك والصقه هنا مرة واحدة، وهيفضل متشفر على الجهاز.", true))
+            val f = edit("الصق التوكن هنا")
+            f.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            cs.addView(f)
+            cs.addView(primary("احفظ وشغّل المزامنة") {
+                val v = f.text.toString().trim()
+                if (v.isEmpty()) {
+                    Toast.makeText(this, "الصق التوكن الأول", Toast.LENGTH_SHORT).show()
+                } else {
+                    Store.setSyncToken(this, v)
+                    f.setText("")
+                    val app = applicationContext
+                    Thread {
+                        val ok = Sync.check(app)
+                        runOnUiThread {
+                            render()
+                            Toast.makeText(this, if (ok) "المزامنة شغالة" else "التوكن مش شغال، اتأكد من صلاحياته", Toast.LENGTH_LONG).show()
+                        }
+                    }.start()
+                }
+            })
+        } else {
+            cs.addView(label(
+                if (st == "ok") "متزامن، والملف متوصل" + when_
+                else "المزامنة واقفة، آخر محاولة فشلت" + when_, true))
+            cs.addView(primary("جرّب تاني") {
+                val app = applicationContext
+                Thread {
+                    val ok = Sync.check(app)
+                    runOnUiThread {
+                        render()
+                        Toast.makeText(this, if (ok) "المزامنة شغالة" else "لسه مش شغالة", Toast.LENGTH_SHORT).show()
+                    }
+                }.start()
+            })
+            cs.addView(primary("امسح التوكن") {
+                Store.setSyncToken(this, "")
+                render()
+                Toast.makeText(this, "التوكن اتشال", Toast.LENGTH_SHORT).show()
+            })
+        }
+        content.addView(cs)
+
         val c3 = card()
         c3.addView(label("عن التطبيق"))
-        c3.addView(label("فلوسي · نسخة 0.5.8" + if (Sync.active()) " · متزامن" else "", true))
+        c3.addView(label("فلوسي · نسخة 0.6.0" + if (hasTok && st == "ok") " · متزامن" else "", true))
         content.addView(c3)
     }
 
