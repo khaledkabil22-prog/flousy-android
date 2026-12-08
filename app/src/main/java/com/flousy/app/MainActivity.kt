@@ -287,14 +287,18 @@ class MainActivity : Activity() {
     private fun savingsCard(): LinearLayout {
         val c = card()
         val bal = Store.savingsBalance(this)
-        val target = Store.goalTarget(this)
-        c.addView(label("التحويش · " + Store.goalName(this)))
+        val hasGoal = Store.goalShown(this)
+        val target = if (hasGoal) Store.goalTarget(this) else 0L
+        c.addView(label(if (hasGoal) "التحويش · " + Store.goalName(this) else "التحويش"))
         val big = TextView(this)
         big.text = Store.amountSpan(bal, 0.5f)
         big.textSize = 28f
         big.setTextColor(accent)
         big.setTypeface(null, Typeface.BOLD)
         c.addView(big)
+        if (!hasGoal) {
+            c.addView(label("مفيش هدف متحدد لسه. اضغط الهدف وحدده.", true))
+        }
         if (target > 0L) {
             val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
             bar.max = 100
@@ -751,7 +755,7 @@ class MainActivity : Activity() {
 
         val c3 = card()
         c3.addView(label("عن التطبيق"))
-        c3.addView(label("فلوسي · نسخة 0.5.6" + if (Sync.active()) " · متزامن" else "", true))
+        c3.addView(label("فلوسي · نسخة 0.5.7" + if (Sync.active()) " · متزامن" else "", true))
         content.addView(c3)
     }
 

@@ -177,17 +177,31 @@ class SyncTest {
         assertEquals(150L, Sync.snapshot(ctx).getLong("savings"))
     }
 
-    @Test fun goalDefaultsAndSync() {
+    @Test fun goalComesFromTheFileAndStaleLocalNeverWins() {
         ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
-        assertEquals("تليفون جديد", Store.goalName(ctx)); assertEquals(35000L, Store.goalTarget(ctx))
+        assertFalse(Store.goalShown(ctx))
+        assertEquals("", Store.goalName(ctx))
+        assertEquals(0L, Store.goalTarget(ctx))
         val snap = Sync.snapshot(ctx)
-        assertEquals(35000L, snap.getLong("savings_goal_target"))
-        snap.put("savings_goal_name", "لابتوب").put("savings_goal_target", 40000).put("savings_goal_set_at", 5000L).put("savings_goal_by", "instinct")
-        Sync.merge(ctx, snap)
-        assertEquals("لابتوب", Store.goalName(ctx)); assertEquals(40000L, Store.goalTarget(ctx))
-        Store.setGoal(ctx, "تليفون", 30000)
-        Sync.merge(ctx, snap)
-        assertEquals(30000L, Store.goalTarget(ctx))
+        assertEquals("", snap.optString("savings_goal_name"))
+        assertEquals(0L, snap.getLong("savings_goal_target"))
+        // the file carries the real goal
+        val remote = JSONObject(Sync.snapshot(ctx).toString())
+        remote.put("savings_goal_name", "عجلة").put("savings_goal_target", 10000)
+            .put("savings_goal_by", "instinct").put("savings_goal_set_at", 1796764030823L)
+        Sync.merge(ctx, remote)
+        assertTrue(Store.goalShown(ctx))
+        assertEquals("عجلة", Store.goalName(ctx))
+        assertEquals(10000L, Store.goalTarget(ctx))
+        // a phone still holding the old phone goal with no set time cannot win or come back
+        val stale = JSONObject().put("savings_goal_name", "تليفون جديد").put("savings_goal_target", 35000).put("savings_goal_set_at", 0L)
+        Sync.merge(ctx, stale)
+        assertEquals("عجلة", Store.goalName(ctx))
+        assertEquals(10000L, Store.goalTarget(ctx))
+        // his own edit wins until something newer arrives
+        Store.setGoal(ctx, "لابتوب", 20000)
+        Sync.merge(ctx, remote)
+        assertEquals("لابتوب", Store.goalName(ctx))
     }
 
     @Test fun legacyAllowanceIsKeptButNeverLabelledInstinct() {
@@ -262,5 +276,15 @@ class SyncTest {
         assertEquals(1000L, s2.getLong("weekly_budget"))
         assertEquals("instinct", s2.optString("allowance_by"))
         assertEquals("سبب", s2.optString("allowance_note"))
+    }
+
+    @Test fun unsourcedGoalIsNeverUploaded() {
+        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
+        Store.setGoalRaw(ctx, "تليفون جديد", 35000L, 0L, "")
+        assertFalse(Store.goalShown(ctx))
+        val s = Sync.snapshot(ctx)
+        assertEquals("", s.optString("savings_goal_name"))
+        assertEquals(0L, s.getLong("savings_goal_target"))
+        assertEquals("", s.optString("savings_goal_by"))
     }
 }

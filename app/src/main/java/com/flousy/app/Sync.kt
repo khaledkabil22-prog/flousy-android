@@ -140,8 +140,10 @@ object Sync {
             .put("allowance_set_at", Store.allowanceAt(c))
             .put("allowance_by", if (Store.allowanceAt(c) > 0L) Store.allowanceBy(c) else "")
             .put("savings", Store.savingsBalance(c)).put("rolled_up_to", Store.rolledUpTo(c))
-            .put("savings_goal_name", Store.goalName(c)).put("savings_goal_target", Store.goalTarget(c))
-            .put("savings_goal_set_at", Store.goalAt(c)).put("savings_goal_by", Store.goalBy(c)).put("expenses", ex).put("incomes", inc)
+            .put("savings_goal_name", if (Store.goalAt(c) > 0L) Store.goalName(c) else "")
+            .put("savings_goal_target", if (Store.goalAt(c) > 0L) Store.goalTarget(c) else 0L)
+            .put("savings_goal_set_at", Store.goalAt(c))
+            .put("savings_goal_by", if (Store.goalAt(c) > 0L) Store.goalBy(c) else "").put("expenses", ex).put("incomes", inc)
             .put("items", items).put("savings_log", sl).put("deleted", del).put("settings", st)
     }
 
@@ -228,10 +230,10 @@ object Sync {
         }
         val rr = r.optLong("rolled_up_to", 0L)
         if (rr > Store.rolledUpTo(c)) Store.setRolledUpTo(c, rr)
+        // The goal follows the same rule as the allowance: the newer set time wins, including a clear.
         val gAt = r.optLong("savings_goal_set_at", 0L)
-        val gName = r.optString("savings_goal_name", "")
-        if (gName.isNotEmpty() && (gAt > Store.goalAt(c) || (gAt == 0L && Store.goalAt(c) == 0L))) {
-            Store.setGoalRaw(c, gName, r.optLong("savings_goal_target", Store.goalTarget(c)), gAt, r.optString("savings_goal_by", "instinct").ifEmpty { "instinct" })
+        if (gAt > Store.goalAt(c)) {
+            Store.setGoalRaw(c, r.optString("savings_goal_name", ""), r.optLong("savings_goal_target", 0L), gAt, r.optString("savings_goal_by", "instinct").ifEmpty { "instinct" })
         }
 
         // An allowance only counts when it says who set it and when. A number with no source is

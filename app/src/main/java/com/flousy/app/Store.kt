@@ -104,14 +104,17 @@ object Store {
     fun setRolledUpTo(c: Context, v: Long) { p(c).edit().putLong("rolled", v).apply() }
 
     // ---- savings goal (defaults to the phone goal; Instinct or the user can change it) ----
-    fun goalName(c: Context): String = p(c).getString("goal_name", "تليفون جديد") ?: "تليفون جديد"
-    fun goalTarget(c: Context): Long = p(c).getLong("goal_target", 35000L)
+    fun goalName(c: Context): String = p(c).getString("goal_name", "") ?: ""
+    fun goalTarget(c: Context): Long = p(c).getLong("goal_target", 0L)
     fun goalAt(c: Context): Long = p(c).getLong("goal_at", 0L)
     fun goalBy(c: Context): String = p(c).getString("goal_by", "") ?: ""
 
     fun setGoalRaw(c: Context, name: String, target: Long, at: Long, by: String) {
         p(c).edit().putString("goal_name", name).putLong("goal_target", target).putLong("goal_at", at).putString("goal_by", by).apply()
     }
+
+    /** A goal only counts when it came with a set time, so a stale local copy can never win. */
+    fun goalShown(c: Context): Boolean = goalAt(c) > 0L && goalName(c).isNotEmpty() && goalTarget(c) > 0L
 
     fun setGoal(c: Context, name: String, target: Long) {
         setGoalRaw(c, name, target, System.currentTimeMillis(), "user")
