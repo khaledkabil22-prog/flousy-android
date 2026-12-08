@@ -32,10 +32,11 @@ class AddItemActivity : Activity() {
         name.hint = "اسم الحاجة"
         root.addView(name)
 
-        val price = EditText(this)
-        price.hint = "السعر (اختياري)"
-        price.inputType = InputType.TYPE_CLASS_NUMBER
-        root.addView(price)
+        val note = TextView(this)
+        note.text = "اكتب الاسم بس، والسعر بيتحط لوحده."
+        note.textSize = 12f
+        note.setTextColor(0xFF6B7280.toInt())
+        root.addView(note)
 
         val save = Button(this)
         save.text = "ضيف"
@@ -49,7 +50,7 @@ class AddItemActivity : Activity() {
                 Toast.makeText(this, "اكتب اسم الحاجة", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            Store.addItem(this, t, Store.parseNum(price.text.toString()))
+            Store.addItem(this, t)
             Toast.makeText(this, "اتضافت", Toast.LENGTH_SHORT).show()
             finish()
         }

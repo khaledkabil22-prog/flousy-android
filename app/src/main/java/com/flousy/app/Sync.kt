@@ -1,0 +1,193 @@
+package com.flousy.app
+
+import android.content.Context
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+/** Local-first sync with the private flousy-data repo. Fails quietly; the app always works offline. */
+object Sync {
+    @Volatile var enabled: Boolean = true
+    private const val BASE = "https://api.github.com/repos/khaledkabil22-prog/flousy-data/contents/"
+    private val lock = Any()
+    @Volatile private var pending = false
+
+    private fun token(): String = BuildConfig.SYNC_TOKEN.reversed()
+
+    fun active(): Boolean = enabled && token().isNotBlank()
+
+    /** Called after any local change: push soon, debounced. */
+    fun touch(c: Context) {
+        if (!active()) return
+        val ctx = c.applicationContext
+        if (pending) return
+        pending = true
+        Thread {
+            try {
+                Thread.sleep(2500)
+            } catch (e: Exception) {
+            }
+            pending = false
+            syncNow(ctx)
+        }.start()
+    }
+
+    fun syncAsync(c: Context, done: (() -> Unit)? = null) {
+        if (!active()) return
+        val ctx = c.applicationContext
+        Thread {
+            val ok = syncNow(ctx)
+            if (ok) done?.invoke()
+        }.start()
+    }
+
+    private class Remote(val json: JSONObject?, val sha: String?)
+
+    private fun request(method: String, path: String, body: String?): Pair<Int, String> {
+        val conn = URL(BASE + path).openConnection() as HttpURLConnection
+        conn.requestMethod = method
+        conn.connectTimeout = 15000
+        conn.readTimeout = 20000
+        conn.setRequestProperty("Authorization", "Bearer " + token())
+        conn.setRequestProperty("Accept", "application/vnd.github+json")
+        conn.setRequestProperty("User-Agent", "flousy-android")
+        if (body != null) {
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        }
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+        conn.disconnect()
+        return Pair(code, text)
+    }
+
+    private fun fetch(path: String): Remote? {
+        val (code, text) = request("GET", path, null)
+        if (code == 404) return Remote(null, null)
+        if (code !in 200..299) return null
+        val o = JSONObject(text)
+        val raw = String(Base64.decode(o.getString("content").replace("\n", ""), Base64.DEFAULT), Charsets.UTF_8)
+        return Remote(JSONObject(raw), o.optString("sha"))
+    }
+
+    fun syncNow(c: Context): Boolean {
+        if (!active()) return false
+        synchronized(lock) {
+            try {
+                val remote = fetch("data.json") ?: return false
+                if (remote.json != null) merge(c, remote.json)
+                val body = JSONObject()
+                    .put("message", "sync from phone")
+                    .put("content", Base64.encodeToString(snapshot(c).toString(2).toByteArray(Charsets.UTF_8), Base64.NO_WRAP))
+                if (remote.sha != null) body.put("sha", remote.sha)
+                val (code, _) = request("PUT", "data.json", body.toString())
+                if (code in 200..299) Store.clearDirty(c)
+                try {
+                    val adv = fetch("advice.json")
+                    val card = adv?.json?.optString("card", "") ?: ""
+                    if (card.isNotEmpty()) Store.setAdvice(c, card)
+                } catch (e: Exception) {
+                }
+                Widgets.refreshAll(c)
+                return code in 200..299
+            } catch (e: Exception) {
+                return false
+            }
+        }
+    }
+
+    private fun iso(): String {
+        val f = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+        f.timeZone = TimeZone.getTimeZone("UTC")
+        return f.format(Date())
+    }
+
+    fun snapshot(c: Context): JSONObject {
+        val items = JSONArray()
+        for (i in Store.items(c)) {
+            val o = JSONObject().put("id", i.id).put("title", i.title)
+                .put("price", if (i.needsPrice && i.price <= 0L) JSONObject.NULL else i.price)
+                .put("needs_price", i.needsPrice && i.price <= 0L)
+                .put("price_source", i.source).put("done", i.done)
+            items.put(o)
+        }
+        val ex = JSONArray()
+        for (e in Store.expenses(c)) ex.put(JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("at", e.at))
+        val inc = JSONArray()
+        for (e in Store.incomes(c)) inc.put(JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("at", e.at).put("period", e.period))
+        val del = JSONArray()
+        for (d in Store.tombstones(c)) del.put(d)
+        val st = JSONObject().put("reminder_minutes", Store.reminderMinutes(c))
+            .put("reminder_random", Store.reminderRandom(c))
+            .put("reminder_from", Store.reminderFrom(c))
+            .put("reminder_to", Store.reminderTo(c))
+        return JSONObject().put("version", 2).put("updated_at", iso())
+            .put("budget", Store.budget(c)).put("expenses", ex).put("incomes", inc)
+            .put("items", items).put("deleted", del).put("settings", st)
+    }
+
+    internal fun merge(c: Context, r: JSONObject) {
+        val tomb = Store.tombstones(c).toMutableSet()
+        val rd = r.optJSONArray("deleted")
+        if (rd != null) for (i in 0 until rd.length()) tomb.add(rd.optLong(i))
+        Store.saveTombstones(c, tomb)
+
+        // items
+        val items = Store.items(c)
+        val ri = r.optJSONArray("items")
+        if (ri != null) {
+            for (k in 0 until ri.length()) {
+                val o = ri.getJSONObject(k)
+                val id = o.optLong("id")
+                if (id in tomb) continue
+                val price = if (o.isNull("price")) 0L else o.optLong("price")
+                val needs = o.optBoolean("needs_price", false) && price <= 0L
+                val idx = items.indexOfFirst { it.id == id }
+                if (idx >= 0) {
+                    val l = items[idx]
+                    if (l.needsPrice && l.price <= 0L && price > 0L) {
+                        items[idx] = l.copy(price = price, needsPrice = false, source = o.optString("price_source", ""))
+                    }
+                } else {
+                    items.add(Item(id, o.optString("title"), price, o.optBoolean("done"), needs, o.optString("price_source", "")))
+                }
+            }
+        }
+        Store.saveItemsRaw(c, items.filter { it.id !in tomb })
+
+        val ex = Store.expenses(c)
+        val re = r.optJSONArray("expenses")
+        if (re != null) for (k in 0 until re.length()) {
+            val o = re.getJSONObject(k)
+            val id = o.optLong("id")
+            if (id !in tomb && ex.none { it.id == id }) ex.add(Expense(id, o.optString("title"), o.optLong("amount"), o.optLong("at", System.currentTimeMillis())))
+        }
+        Store.saveExpensesRaw(c, ex.filter { it.id !in tomb })
+
+        val inc = Store.incomes(c)
+        val rn = r.optJSONArray("incomes")
+        if (rn != null) for (k in 0 until rn.length()) {
+            val o = rn.getJSONObject(k)
+            val id = o.optLong("id")
+            if (id !in tomb && inc.none { it.id == id }) inc.add(Income(id, o.optString("title"), o.optLong("amount"), o.optLong("at", System.currentTimeMillis()), o.optString("period", "month")))
+        }
+        Store.saveIncomesRaw(c, inc.filter { it.id !in tomb })
+
+        if (!Store.isDirty(c)) {
+            Store.setBudgetRaw(c, r.optLong("budget", Store.budget(c)))
+            val s = r.optJSONObject("settings")
+            if (s != null) Store.setSettingsRaw(
+                c, s.optInt("reminder_minutes", Store.reminderMinutes(c)), s.optBoolean("reminder_random", Store.reminderRandom(c)),
+                s.optString("reminder_from", Store.reminderFrom(c)), s.optString("reminder_to", Store.reminderTo(c))
+            )
+        }
+    }
+}

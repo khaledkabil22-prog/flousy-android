@@ -66,6 +66,16 @@ class MainActivity : Activity() {
         setContentView(root)
         renderTabs()
         render()
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 5)
+        }
+        Reminders.schedule(this)
+        Reminders.scheduleSync(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Sync.syncAsync(this) { runOnUiThread { render() } }
     }
 
     // ---------- chrome ----------
@@ -148,6 +158,14 @@ class MainActivity : Activity() {
         val today = Store.expenses(this).filter { sameDay(it.at, now) }.sortedByDescending { it.at }
         val total = today.sumOf { it.amount }
 
+        val adv = Store.advice(this)
+        if (adv.isNotEmpty()) {
+            val ca = card()
+            ca.addView(label("نصيحة اليوم"))
+            ca.addView(label(adv, true))
+            content.addView(ca)
+        }
+
         val c1 = card()
         c1.addView(label("مصاريف النهاردة"))
         val big = TextView(this)
@@ -185,6 +203,21 @@ class MainActivity : Activity() {
             today.forEach { c3.addView(expenseRow(it)) }
         }
         content.addView(c3)
+    }
+
+    private fun askPrice(item: Item) {
+        val input = EditText(this)
+        input.inputType = InputType.TYPE_CLASS_NUMBER
+        input.hint = "السعر بالجنيه"
+        android.app.AlertDialog.Builder(this)
+            .setTitle(item.title)
+            .setView(input)
+            .setPositiveButton("احفظ") { _, _ ->
+                Store.setItemPrice(this, item.id, Store.parseNum(input.text.toString()))
+                render()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
     }
 
     private fun monthScreen() {
@@ -232,15 +265,14 @@ class MainActivity : Activity() {
         val c1 = card()
         c1.addView(label("ضيف حاجة للبيت"))
         val name = edit("اسم الحاجة")
-        val price = edit("السعر (اختياري)", true)
         c1.addView(name)
-        c1.addView(price)
+        c1.addView(label("اكتب الاسم بس، والسعر بيتحط لوحده.", true))
         c1.addView(primary("ضيف") {
             val t = name.text.toString().trim()
             if (t.isEmpty()) {
                 Toast.makeText(this, "اكتب اسم الحاجة", Toast.LENGTH_SHORT).show()
             } else {
-                Store.addItem(this, t, Store.parseNum(price.text.toString()))
+                Store.addItem(this, t)
                 render()
             }
         })
@@ -261,12 +293,20 @@ class MainActivity : Activity() {
 
                 val cb = CheckBox(this)
                 cb.isChecked = item.done
-                cb.text = item.title + if (item.price > 0) " · " + Store.money(item.price) + " ج.م" else ""
+                cb.text = item.title + if (item.price > 0) " · " + Store.money(item.price) + " ج.م" else if (Store.pricing(item)) " · بيتسعّر..." else ""
                 cb.textSize = 13f
                 cb.setTextColor(if (item.done) textMut else textMain)
                 if (item.done) cb.paintFlags = cb.paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
                 cb.setOnCheckedChangeListener { _, _ -> Store.toggleItem(this, item.id); render() }
                 row.addView(cb, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+                val edit = TextView(this)
+                edit.text = "سعر"
+                edit.textSize = 12f
+                edit.setTextColor(accent)
+                edit.setPadding(dp(10), dp(2), dp(10), dp(2))
+                edit.setOnClickListener { askPrice(item) }
+                row.addView(edit)
 
                 val del = TextView(this)
                 del.text = "×"
@@ -277,6 +317,9 @@ class MainActivity : Activity() {
                 row.addView(del)
 
                 c2.addView(row)
+                if (item.source.isNotEmpty() && item.source != "manual" && item.price > 0) {
+                    c2.addView(label(item.source, true))
+                }
             }
             c2.addView(label("إجمالي " + Store.money(total) + " ج.م", true))
         }
@@ -374,6 +417,28 @@ class MainActivity : Activity() {
         })
         content.addView(c1)
 
+        val cr = card()
+        cr.addView(label("التذكير"))
+        val hrs = edit("كل كام ساعة (مثلا 3)", true)
+        hrs.setText(((Store.reminderMinutes(this) + 30) / 60).coerceAtLeast(1).toString())
+        val from = edit("من الساعة (مثلا 10)", true)
+        from.setText((Store.reminderFrom(this).substringBefore(":").toIntOrNull() ?: 10).toString())
+        val to = edit("لحد الساعة (0 = نص الليل)", true)
+        to.setText((Store.reminderTo(this).substringBefore(":").toIntOrNull() ?: 0).toString())
+        val rnd = CheckBox(this)
+        rnd.text = "مواعيد عشوائية شوية"
+        rnd.isChecked = Store.reminderRandom(this)
+        cr.addView(hrs); cr.addView(from); cr.addView(to); cr.addView(rnd)
+        cr.addView(primary("احفظ التذكير") {
+            val h = Store.parseNum(hrs.text.toString()).coerceIn(1L, 24L).toInt()
+            val f = Store.parseNum(from.text.toString()).coerceIn(0L, 23L).toInt()
+            val t = Store.parseNum(to.text.toString()).coerceIn(0L, 23L).toInt()
+            Store.setSettings(this, h * 60, rnd.isChecked, "%02d:00".format(f), "%02d:00".format(t))
+            Reminders.schedule(this)
+            Toast.makeText(this, "اتحفظ", Toast.LENGTH_SHORT).show()
+        })
+        content.addView(cr)
+
         val c2 = card()
         c2.addView(label("الودجت"))
         c2.addView(label("طلبات البيت وميزانية الشهر ليهم ودجت على الشاشة الرئيسية. ضغط مطول على الشاشة، اختار ودجت، وبعدين فلوسي.", true))
@@ -381,7 +446,7 @@ class MainActivity : Activity() {
 
         val c3 = card()
         c3.addView(label("عن التطبيق"))
-        c3.addView(label("فلوسي · نسخة 0.2", true))
+        c3.addView(label("فلوسي · نسخة 0.3" + if (Sync.active()) " · متزامن" else "", true))
         content.addView(c3)
     }
 

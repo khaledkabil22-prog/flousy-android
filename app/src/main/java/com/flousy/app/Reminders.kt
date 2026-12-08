@@ -1,0 +1,119 @@
+package com.flousy.app
+
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import java.util.Calendar
+import java.util.Random
+
+object Reminders {
+    const val CHANNEL = "flousy_reminder"
+    private const val REQ_REMINDER = 701
+    private const val REQ_SYNC = 702
+
+    private fun hm(s: String, fallback: Int): Int {
+        val p = s.split(":")
+        val h = p.getOrNull(0)?.trim()?.toIntOrNull() ?: return fallback
+        val m = p.getOrNull(1)?.trim()?.toIntOrNull() ?: 0
+        return h * 60 + m
+    }
+
+    fun inWindow(minuteOfDay: Int, fromMin: Int, toMinRaw: Int): Boolean {
+        val to = if (toMinRaw == 0) 24 * 60 else toMinRaw
+        return if (fromMin < to) minuteOfDay in fromMin until to else (minuteOfDay >= fromMin || minuteOfDay < to)
+    }
+
+    /** Pure function so it can be tested: next reminder time in millis. */
+    fun nextTime(now: Long, minutes: Int, random: Boolean, from: String, to: String, rnd: Random = Random()): Long {
+        val interval = maxOf(minutes, 15)
+        val f = hm(from, 10 * 60)
+        val t = hm(to, 0)
+        var delay = interval.toLong()
+        if (random) delay = (interval * (0.5 + rnd.nextDouble())).toLong().coerceAtLeast(15)
+        var cand = now + delay * 60_000L
+        val cal = Calendar.getInstance().apply { timeInMillis = cand }
+        val m = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        if (!inWindow(m, f, t)) {
+            cal.set(Calendar.HOUR_OF_DAY, f / 60)
+            cal.set(Calendar.MINUTE, f % 60)
+            cal.set(Calendar.SECOND, 0)
+            cal.set(Calendar.MILLISECOND, 0)
+            if (cal.timeInMillis <= cand) cal.add(Calendar.DAY_OF_YEAR, 1)
+            cand = cal.timeInMillis
+            if (random) cand += rnd.nextInt(30) * 60_000L
+        }
+        return cand
+    }
+
+    private fun pi(c: Context, req: Int, cls: Class<*>): PendingIntent =
+        PendingIntent.getBroadcast(c, req, Intent(c, cls), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    fun schedule(c: Context) {
+        val ctx = c.applicationContext
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val at = nextTime(System.currentTimeMillis(), Store.reminderMinutes(ctx), Store.reminderRandom(ctx), Store.reminderFrom(ctx), Store.reminderTo(ctx))
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi(ctx, REQ_REMINDER, ReminderReceiver::class.java))
+    }
+
+    fun scheduleSync(c: Context) {
+        val ctx = c.applicationContext
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        am.setInexactRepeating(
+            AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + AlarmManager.INTERVAL_FIFTEEN_MINUTES,
+            AlarmManager.INTERVAL_FIFTEEN_MINUTES, pi(ctx, REQ_SYNC, SyncReceiver::class.java)
+        )
+    }
+
+    fun notifyNow(c: Context) {
+        val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "تذكير المصاريف", NotificationManager.IMPORTANCE_DEFAULT))
+        }
+        val open = PendingIntent.getActivity(
+            c, 703, Intent(c, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CHANNEL) else Notification.Builder(c)
+        b.setSmallIcon(android.R.drawable.ic_menu_edit)
+            .setContentTitle("فلوسي")
+            .setContentText("سجّلت مصاريفك؟ دوس وسجّل اللي صرفته.")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+        try {
+            nm.notify(1, b.build())
+        } catch (e: Exception) {
+        }
+    }
+}
+
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        Reminders.notifyNow(context)
+        Reminders.schedule(context)
+    }
+}
+
+class SyncReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val pr = goAsync()
+        Thread {
+            try {
+                Sync.syncNow(context)
+            } finally {
+                pr.finish()
+            }
+        }.start()
+    }
+}
+
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        Reminders.schedule(context)
+        Reminders.scheduleSync(context)
+    }
+}
