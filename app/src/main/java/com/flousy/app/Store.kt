@@ -56,6 +56,9 @@ object Store {
     fun allowanceAt(c: Context): Long = p(c).getLong("allow_at", 0L)
     fun allowanceNote(c: Context): String = p(c).getString("allow_note", "") ?: ""
 
+    /** A number only counts as the allowance when it says when it was set. Unsourced numbers are ignored. */
+    fun allowanceShown(c: Context): Boolean = weeklyBudget(c) > 0L && allowanceAt(c) > 0L
+
     fun setAllowanceRaw(c: Context, weekly: Long, by: String, at: Long, note: String) {
         p(c).edit().putLong("weekly", weekly).putString("allow_by", by).putLong("allow_at", at).putString("allow_note", note).apply()
     }
@@ -154,7 +157,7 @@ object Store {
             var upTo = rolledUpTo(c)
             if (upTo <= 0L) { setRolledUpTo(c, cur); p(c).edit().putLong("rolled_first", cur).apply(); return }
             if (upTo >= cur) return
-            val weekly = weeklyBudget(c)
+            val weekly = if (allowanceAt(c) > 0L) weeklyBudget(c) else 0L
             val log = savingsLog(c)
             val ex = expenses(c)
             var guard = 0

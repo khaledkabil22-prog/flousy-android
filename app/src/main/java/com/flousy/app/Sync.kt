@@ -235,10 +235,17 @@ object Sync {
         val rW = r.optLong("weekly_budget", 0L)
         val rBy = r.optString("allowance_by", "")
         val localAt = Store.allowanceAt(c)
-        val newer = rAt > localAt
-        val fill = localAt == 0L && Store.weeklyBudget(c) == 0L
-        if (rW > 0L && (newer || fill)) {
+        val localW = Store.weeklyBudget(c)
+        // A number only counts when it says when it was set. A newer timestamp wins even when it
+        // clears the allowance (0), so a deliberate clear is never undone by an older phone value.
+        if (rAt > localAt) {
             Store.setAllowanceRaw(c, rW, rBy, rAt, r.optString("allowance_note", ""))
+        } else if (rW == 0L && localAt == 0L && localW > 0L) {
+            // the other side says there is no allowance and our number has no source: drop it
+            Store.setAllowanceRaw(c, 0L, "", 0L, "")
+        } else if (rW > 0L && localAt == 0L && localW == 0L && rAt == 0L) {
+            // unsourced legacy number: keep it so a sync never wipes it, but it stays invisible
+            Store.setAllowanceRaw(c, rW, rBy, 0L, "")
         }
 
         if (!Store.isDirty(c)) {

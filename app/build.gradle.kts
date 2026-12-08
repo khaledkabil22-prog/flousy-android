@@ -11,8 +11,8 @@ android {
         applicationId = "com.flousy.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 9
-        versionName = "0.5.4"
+        versionCode = 10
+        versionName = "0.5.5"
         val tok = System.getenv("FLOUSY_TOKEN") ?: ""
         buildConfigField("String", "SYNC_TOKEN", "\"" + tok.reversed() + "\"")
     }

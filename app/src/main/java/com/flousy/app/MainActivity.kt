@@ -424,15 +424,9 @@ class MainActivity : Activity() {
         val weekly = Store.weeklyBudget(this)
         val spentW = Store.spentThisWeek(this)
         val by = Store.allowanceBy(this)
-        val at = Store.allowanceAt(this)
-        // Only a number with a known source counts: me with a timestamp, or his own manual entry.
-        val trusted = (by == "instinct" && at > 0L) || by == "user"
         c.addView(label("المصروف الأسبوعي"))
-        if (weekly <= 0L || !trusted) {
+        if (!Store.allowanceShown(this)) {
             c.addView(label("لسه متحددش. هحدده بعد ما أشوف مصاريفك.", true))
-            if (weekly > 0L) {
-                c.addView(label("في رقم قديم متسجل (" + Store.money(weekly) + Store.CUR + ") من نسخة سابقة ومالوش مصدر، ومش محسوب. لو عايزه اضغط تعديل يدوي.", true))
-            }
         } else {
             val over = spentW > weekly
             val big = TextView(this)
@@ -749,7 +743,7 @@ class MainActivity : Activity() {
 
         val c3 = card()
         c3.addView(label("عن التطبيق"))
-        c3.addView(label("فلوسي · نسخة 0.5.4" + if (Sync.active()) " · متزامن" else "", true))
+        c3.addView(label("فلوسي · نسخة 0.5.5" + if (Sync.active()) " · متزامن" else "", true))
         content.addView(c3)
     }
 

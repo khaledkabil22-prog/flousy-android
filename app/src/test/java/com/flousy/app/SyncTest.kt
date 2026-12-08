@@ -199,6 +199,7 @@ class SyncTest {
         assertEquals("", Store.allowanceBy(ctx))
         assertEquals(0L, Store.allowanceAt(ctx))
         assertEquals(1000L, Sync.snapshot(ctx).getLong("weekly_budget"))
+        assertFalse(Store.allowanceShown(ctx))
         remote.put("weekly_budget", 800).put("allowance_by", "instinct").put("allowance_set_at", 9000L).put("allowance_note", "سبب")
         Sync.merge(ctx, remote)
         assertEquals(800L, Store.weeklyBudget(ctx))
@@ -208,5 +209,44 @@ class SyncTest {
         Sync.merge(ctx, remote)
         assertEquals(650L, Store.weeklyBudget(ctx))
         assertEquals("user", Store.allowanceBy(ctx))
+    }
+
+    @Test fun sourcedRemoteAllowanceShowsAndStaleLocalCannotWin() {
+        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
+        Store.setAllowanceRaw(ctx, 1000, "", 0L, "")
+        assertFalse(Store.allowanceShown(ctx))
+        val remote = JSONObject(Sync.snapshot(ctx).toString())
+        remote.put("weekly_budget", 12000).put("allowance_by", "instinct")
+            .put("allowance_set_at", 1796762346168L).put("allowance_note", "الحد الأسبوعي")
+        Sync.merge(ctx, remote)
+        assertTrue(Store.allowanceShown(ctx))
+        assertEquals(12000L, Store.weeklyBudget(ctx))
+        assertEquals("instinct", Store.allowanceBy(ctx))
+        assertEquals("الحد الأسبوعي", Store.allowanceNote(ctx))
+        assertEquals(1796762346168L, Store.allowanceAt(ctx))
+        assertEquals(12000L, Sync.snapshot(ctx).getLong("weekly_budget"))
+        val stale = JSONObject().put("weekly_budget", 1000).put("allowance_by", "").put("allowance_set_at", 0L)
+        Sync.merge(ctx, stale)
+        assertEquals(12000L, Store.weeklyBudget(ctx))
+        assertTrue(Store.allowanceShown(ctx))
+    }
+
+    @Test fun clearedAllowanceStaysCleared() {
+        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
+        // phone still holds the old unsourced 1000, the other side says 0 with no timestamp
+        Store.setAllowanceRaw(ctx, 1000, "", 0L, "")
+        Sync.merge(ctx, JSONObject().put("weekly_budget", 0).put("allowance_by", "").put("allowance_set_at", 0L))
+        assertEquals(0L, Store.weeklyBudget(ctx))
+        assertFalse(Store.allowanceShown(ctx))
+        assertEquals(0L, Sync.snapshot(ctx).getLong("weekly_budget"))
+        // and it can never render as a limit of zero: nothing moves in savings either
+        Store.rollover(ctx, System.currentTimeMillis())
+        assertEquals(0L, Store.savingsBalance(ctx))
+        // a sourced allowance cleared later by a newer timestamp also stays cleared
+        Store.setAllowanceRaw(ctx, 9000, "instinct", 1000L, "note")
+        assertTrue(Store.allowanceShown(ctx))
+        Sync.merge(ctx, JSONObject().put("weekly_budget", 0).put("allowance_by", "").put("allowance_set_at", 5000L))
+        assertEquals(0L, Store.weeklyBudget(ctx))
+        assertFalse(Store.allowanceShown(ctx))
     }
 }
