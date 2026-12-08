@@ -189,4 +189,24 @@ class SyncTest {
         Sync.merge(ctx, snap)
         assertEquals(30000L, Store.goalTarget(ctx))
     }
+
+    @Test fun legacyAllowanceIsKeptButNeverLabelledInstinct() {
+        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
+        val remote = JSONObject(Sync.snapshot(ctx).toString())
+        remote.put("weekly_budget", 1000).put("allowance_by", "").put("allowance_set_at", 0)
+        Sync.merge(ctx, remote)
+        assertEquals(1000L, Store.weeklyBudget(ctx))
+        assertEquals("", Store.allowanceBy(ctx))
+        assertEquals(0L, Store.allowanceAt(ctx))
+        assertEquals(1000L, Sync.snapshot(ctx).getLong("weekly_budget"))
+        remote.put("weekly_budget", 800).put("allowance_by", "instinct").put("allowance_set_at", 9000L).put("allowance_note", "سبب")
+        Sync.merge(ctx, remote)
+        assertEquals(800L, Store.weeklyBudget(ctx))
+        assertEquals("instinct", Store.allowanceBy(ctx))
+        Store.setWeeklyBudget(ctx, 650)
+        remote.put("weekly_budget", 700).put("allowance_set_at", 1000L)
+        Sync.merge(ctx, remote)
+        assertEquals(650L, Store.weeklyBudget(ctx))
+        assertEquals("user", Store.allowanceBy(ctx))
+    }
 }

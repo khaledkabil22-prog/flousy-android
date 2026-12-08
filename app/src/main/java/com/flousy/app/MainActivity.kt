@@ -423,9 +423,16 @@ class MainActivity : Activity() {
         val c = card()
         val weekly = Store.weeklyBudget(this)
         val spentW = Store.spentThisWeek(this)
+        val by = Store.allowanceBy(this)
+        val at = Store.allowanceAt(this)
+        // Only a number with a known source counts: me with a timestamp, or his own manual entry.
+        val trusted = (by == "instinct" && at > 0L) || by == "user"
         c.addView(label("المصروف الأسبوعي"))
-        if (weekly <= 0L) {
+        if (weekly <= 0L || !trusted) {
             c.addView(label("لسه متحددش. هحدده بعد ما أشوف مصاريفك.", true))
+            if (weekly > 0L) {
+                c.addView(label("في رقم قديم متسجل (" + Store.money(weekly) + Store.CUR + ") من نسخة سابقة ومالوش مصدر، ومش محسوب. لو عايزه اضغط تعديل يدوي.", true))
+            }
         } else {
             val over = spentW > weekly
             val big = TextView(this)
@@ -446,7 +453,6 @@ class MainActivity : Activity() {
             facts.addView(fact("متبقي", Store.money((weekly - spentW).coerceAtLeast(0L))), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             c.addView(facts)
             val note = Store.allowanceNote(this)
-            val by = Store.allowanceBy(this)
             if (by == "user") c.addView(label("الرقم ده عدلته إنت بإيدك", true))
             else if (note.isNotEmpty()) c.addView(label(note, true))
         }
@@ -743,7 +749,7 @@ class MainActivity : Activity() {
 
         val c3 = card()
         c3.addView(label("عن التطبيق"))
-        c3.addView(label("فلوسي · نسخة 0.5.3" + if (Sync.active()) " · متزامن" else "", true))
+        c3.addView(label("فلوسي · نسخة 0.5.4" + if (Sync.active()) " · متزامن" else "", true))
         content.addView(c3)
     }
 

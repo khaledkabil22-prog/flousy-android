@@ -229,10 +229,16 @@ object Sync {
             Store.setGoalRaw(c, gName, r.optLong("savings_goal_target", Store.goalTarget(c)), gAt, r.optString("savings_goal_by", "instinct").ifEmpty { "instinct" })
         }
 
+        // An allowance only counts when it says who set it and when. A number with no source is
+        // kept so a sync never wipes it, but it is never labelled as mine.
         val rAt = r.optLong("allowance_set_at", 0L)
         val rW = r.optLong("weekly_budget", 0L)
-        if (rAt > Store.allowanceAt(c) || (rAt == 0L && Store.allowanceAt(c) == 0L && Store.weeklyBudget(c) == 0L && rW > 0L)) {
-            Store.setAllowanceRaw(c, rW, r.optString("allowance_by", "instinct").ifEmpty { "instinct" }, rAt, r.optString("allowance_note", ""))
+        val rBy = r.optString("allowance_by", "")
+        val localAt = Store.allowanceAt(c)
+        val newer = rAt > localAt
+        val fill = localAt == 0L && Store.weeklyBudget(c) == 0L
+        if (rW > 0L && (newer || fill)) {
+            Store.setAllowanceRaw(c, rW, rBy, rAt, r.optString("allowance_note", ""))
         }
 
         if (!Store.isDirty(c)) {
