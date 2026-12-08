@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">فلوسي</string>
+    <string name="skeleton_note">النسخة الأولى — التطبيق شغال والودجت متسجل</string>
+    <string name="widget_title">طلبات البيت</string>
+    <string name="widget_body">الودجت شغال. القايمة هتظهر هنا.</string>
+</resources>
