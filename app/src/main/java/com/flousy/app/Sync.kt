@@ -133,7 +133,12 @@ object Sync {
             .put("reminder_from", Store.reminderFrom(c))
             .put("reminder_to", Store.reminderTo(c))
         return JSONObject().put("version", 2).put("updated_at", iso())
-            .put("budget", Store.budget(c)).put("weekly_budget", Store.weeklyBudget(c)).put("allowance_note", Store.allowanceNote(c)).put("allowance_set_at", Store.allowanceAt(c)).put("allowance_by", Store.allowanceBy(c))
+            .put("budget", Store.budget(c))
+            // never upload an allowance that has no source: no timestamp means there is no allowance
+            .put("weekly_budget", if (Store.allowanceAt(c) > 0L) Store.weeklyBudget(c) else 0L)
+            .put("allowance_note", if (Store.allowanceAt(c) > 0L) Store.allowanceNote(c) else "")
+            .put("allowance_set_at", Store.allowanceAt(c))
+            .put("allowance_by", if (Store.allowanceAt(c) > 0L) Store.allowanceBy(c) else "")
             .put("savings", Store.savingsBalance(c)).put("rolled_up_to", Store.rolledUpTo(c))
             .put("savings_goal_name", Store.goalName(c)).put("savings_goal_target", Store.goalTarget(c))
             .put("savings_goal_set_at", Store.goalAt(c)).put("savings_goal_by", Store.goalBy(c)).put("expenses", ex).put("incomes", inc)

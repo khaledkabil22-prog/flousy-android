@@ -227,7 +227,7 @@ class MainActivity : Activity() {
         val today = Store.expenses(this).filter { sameDay(it.at, now) }.sortedByDescending { it.at }
         val total = today.sumOf { it.amount }
 
-        content.addView(allowanceCard())
+        if (Store.allowanceShown(this)) content.addView(allowanceCard())
         content.addView(savingsCard())
         content.addView(lastThreeCard())
 
@@ -700,6 +700,14 @@ class MainActivity : Activity() {
         })
         content.addView(c1)
 
+        val cw = card()
+        cw.addView(label("المصروف الأسبوعي"))
+        cw.addView(label(
+            if (Store.allowanceShown(this)) "الحد الحالي " + Store.money(Store.weeklyBudget(this)) + Store.CUR + (if (Store.allowanceBy(this) == "user") " (منك)" else "")
+            else "لسه متحددش، ومفيش حد بيحسبه لك. تقدر تحدده بنفسك من هنا.", true))
+        cw.addView(primary("حدد بنفسك") { askWeekly() })
+        content.addView(cw)
+
         val cr = card()
         cr.addView(label("التذكير"))
         val hrs = edit("كل كام ساعة (مثلا 3)", true)
@@ -743,7 +751,7 @@ class MainActivity : Activity() {
 
         val c3 = card()
         c3.addView(label("عن التطبيق"))
-        c3.addView(label("فلوسي · نسخة 0.5.5" + if (Sync.active()) " · متزامن" else "", true))
+        c3.addView(label("فلوسي · نسخة 0.5.6" + if (Sync.active()) " · متزامن" else "", true))
         content.addView(c3)
     }
 

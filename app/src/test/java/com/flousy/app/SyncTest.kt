@@ -198,7 +198,7 @@ class SyncTest {
         assertEquals(1000L, Store.weeklyBudget(ctx))
         assertEquals("", Store.allowanceBy(ctx))
         assertEquals(0L, Store.allowanceAt(ctx))
-        assertEquals(1000L, Sync.snapshot(ctx).getLong("weekly_budget"))
+        assertEquals(0L, Sync.snapshot(ctx).getLong("weekly_budget"))
         assertFalse(Store.allowanceShown(ctx))
         remote.put("weekly_budget", 800).put("allowance_by", "instinct").put("allowance_set_at", 9000L).put("allowance_note", "سبب")
         Sync.merge(ctx, remote)
@@ -248,5 +248,19 @@ class SyncTest {
         Sync.merge(ctx, JSONObject().put("weekly_budget", 0).put("allowance_by", "").put("allowance_set_at", 5000L))
         assertEquals(0L, Store.weeklyBudget(ctx))
         assertFalse(Store.allowanceShown(ctx))
+    }
+
+    @Test fun snapshotNeverUploadsAnUnsourcedAllowance() {
+        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
+        Store.setAllowanceRaw(ctx, 1000, "instinct", 0L, "قديم")
+        val s = Sync.snapshot(ctx)
+        assertEquals(0L, s.getLong("weekly_budget"))
+        assertEquals("", s.optString("allowance_by"))
+        assertEquals("", s.optString("allowance_note"))
+        Store.setAllowanceRaw(ctx, 1000, "instinct", 5000L, "سبب")
+        val s2 = Sync.snapshot(ctx)
+        assertEquals(1000L, s2.getLong("weekly_budget"))
+        assertEquals("instinct", s2.optString("allowance_by"))
+        assertEquals("سبب", s2.optString("allowance_note"))
     }
 }
