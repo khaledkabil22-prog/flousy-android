@@ -1,11 +1,548 @@
 package com.flousy.app
 
 import android.app.Activity
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ArrayAdapter
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : Activity() {
+
+    private lateinit var content: LinearLayout
+    private lateinit var tabBar: LinearLayout
+    private var tab = 0
+
+    private val tabLabels = listOf("النهاردة", "الشهر", "طلبات البيت", "الدخل", "الإعدادات")
+
+    private val bg = 0xFFF2F4F7.toInt()
+    private val cardColor = 0xFFFFFFFF.toInt()
+    private val accent = 0xFF1F9D63.toInt()
+    private val accentSoft = 0xFFE6F4EC.toInt()
+    private val textMain = 0xFF14181F.toInt()
+    private val textMut = 0xFF6B7280.toInt()
+    private val line = 0xFFE5E8ED.toInt()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        root.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        root.setBackgroundColor(bg)
+
+        root.addView(header())
+
+        content = LinearLayout(this)
+        content.orientation = LinearLayout.VERTICAL
+        content.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        content.setPadding(dp(14), dp(6), dp(14), dp(24))
+
+        val scroll = ScrollView(this)
+        scroll.setBackgroundColor(bg)
+        scroll.addView(content)
+        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        tabBar = LinearLayout(this)
+        tabBar.orientation = LinearLayout.HORIZONTAL
+        tabBar.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        tabBar.setBackgroundColor(cardColor)
+        tabBar.setPadding(dp(4), dp(4), dp(4), dp(4))
+        root.addView(tabBar)
+
+        setContentView(root)
+        renderTabs()
+        render()
+    }
+
+    // ---------- chrome ----------
+    private fun header(): View {
+        val wrap = LinearLayout(this)
+        wrap.orientation = LinearLayout.HORIZONTAL
+        wrap.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        wrap.setBackgroundColor(cardColor)
+        wrap.setPadding(dp(16), dp(14), dp(16), dp(12))
+        wrap.gravity = Gravity.CENTER_VERTICAL
+
+        val logo = TextView(this)
+        logo.text = "ف"
+        logo.textSize = 16f
+        logo.gravity = Gravity.CENTER
+        logo.setTextColor(0xFFFFFFFF.toInt())
+        logo.setTypeface(null, Typeface.BOLD)
+        logo.background = rounded(accent, 10)
+        wrap.addView(logo, LinearLayout.LayoutParams(dp(30), dp(30)))
+
+        val name = TextView(this)
+        name.text = "فلوسي"
+        name.textSize = 19f
+        name.setTextColor(textMain)
+        name.setTypeface(null, Typeface.BOLD)
+        name.setPadding(dp(8), 0, 0, 0)
+        wrap.addView(name)
+
+        val spacer = View(this)
+        wrap.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
+
+        val month = TextView(this)
+        month.text = monthName()
+        month.textSize = 11f
+        month.setTextColor(textMut)
+        month.background = rounded(0xFFF4F6F8.toInt(), 8)
+        month.setPadding(dp(8), dp(4), dp(8), dp(4))
+        wrap.addView(month)
+
+        return wrap
+    }
+
+    private fun renderTabs() {
+        tabBar.removeAllViews()
+        tabLabels.forEachIndexed { i, label ->
+            val tv = TextView(this)
+            tv.text = label
+            tv.textSize = 10f
+            tv.gravity = Gravity.CENTER
+            tv.setPadding(0, dp(9), 0, dp(9))
+            tv.maxLines = 1
+            tv.setTypeface(null, Typeface.BOLD)
+            tv.setTextColor(if (i == tab) accent else textMut)
+            tv.background = rounded(if (i == tab) accentSoft else cardColor, 10)
+            tv.setOnClickListener {
+                tab = i
+                renderTabs()
+                render()
+            }
+            val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            lp.setMargins(dp(2), 0, dp(2), 0)
+            tabBar.addView(tv, lp)
+        }
+    }
+
+    private fun render() {
+        content.removeAllViews()
+        when (tab) {
+            0 -> todayScreen()
+            1 -> monthScreen()
+            2 -> houseScreen()
+            3 -> incomeScreen()
+            else -> settingsScreen()
+        }
+    }
+
+    // ---------- screens ----------
+    private fun todayScreen() {
+        val now = System.currentTimeMillis()
+        val today = Store.expenses(this).filter { sameDay(it.at, now) }.sortedByDescending { it.at }
+        val total = today.sumOf { it.amount }
+
+        val c1 = card()
+        c1.addView(label("مصاريف النهاردة"))
+        val big = TextView(this)
+        big.text = Store.money(total) + " ج.م"
+        big.textSize = 30f
+        big.setTextColor(textMain)
+        big.setTypeface(null, Typeface.BOLD)
+        c1.addView(big)
+        c1.addView(label(today.size.toString() + " مصاريف · " + dateLabel(now), true))
+        content.addView(c1)
+
+        val c2 = card()
+        c2.addView(label("سجّل مصروف"))
+        val name = edit("اسم المصروف")
+        val amount = edit("المبلغ", true)
+        c2.addView(name)
+        c2.addView(amount)
+        c2.addView(primary("سجّل") {
+            val t = name.text.toString().trim()
+            val a = Store.parseNum(amount.text.toString())
+            if (t.isEmpty() || a <= 0L) {
+                Toast.makeText(this, "اكتب الاسم والمبلغ", Toast.LENGTH_SHORT).show()
+            } else {
+                Store.addExpense(this, t, a)
+                render()
+            }
+        })
+        content.addView(c2)
+
+        val c3 = card()
+        c3.addView(label("الحركة"))
+        if (today.isEmpty()) {
+            c3.addView(emptyBlock("مفيش مصاريف النهاردة", "سجّل أول مصروف من الفوق"))
+        } else {
+            today.forEach { c3.addView(expenseRow(it)) }
+        }
+        content.addView(c3)
+    }
+
+    private fun monthScreen() {
+        val expenses = Store.expenses(this)
+        val spent = Store.spentThisMonth(this)
+        val budget = Store.budget(this)
+
+        val c1 = card()
+        c1.addView(label(monthName()))
+        if (budget <= 0L) {
+            c1.addView(label("مفيش ميزانية للشهر لسه", true))
+            c1.addView(label("حدد ميزانية الشهر وأنا أحسبلك الباقي أول بأول", true))
+        } else {
+            val left = (budget - spent).coerceAtLeast(0L)
+            val big = TextView(this)
+            big.text = Store.money(left) + " ج.م"
+            big.textSize = 28f
+            big.setTextColor(accent)
+            big.setTypeface(null, Typeface.BOLD)
+            c1.addView(big)
+            val facts = LinearLayout(this)
+            facts.orientation = LinearLayout.HORIZONTAL
+            facts.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            facts.addView(fact("الميزانية", Store.money(budget)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            facts.addView(fact("صرفت", Store.money(spent)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            facts.addView(fact("متبقي", Store.money(left)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            c1.addView(facts)
+        }
+        content.addView(c1)
+
+        val c2 = card()
+        c2.addView(label("مصاريف الشهر"))
+        val monthList = expenses.filter { sameMonth(it.at, System.currentTimeMillis()) }.sortedByDescending { it.at }
+        if (monthList.isEmpty()) {
+            c2.addView(emptyBlock("مفيش مصاريف الشهر ده", "أي مصروف بتسجله بيظهر هنا"))
+        } else {
+            monthList.forEach { c2.addView(expenseRow(it)) }
+        }
+        content.addView(c2)
+    }
+
+    private fun houseScreen() {
+        val items = Store.items(this)
+
+        val c1 = card()
+        c1.addView(label("ضيف حاجة للبيت"))
+        val name = edit("اسم الحاجة")
+        val price = edit("السعر (اختياري)", true)
+        c1.addView(name)
+        c1.addView(price)
+        c1.addView(primary("ضيف") {
+            val t = name.text.toString().trim()
+            if (t.isEmpty()) {
+                Toast.makeText(this, "اكتب اسم الحاجة", Toast.LENGTH_SHORT).show()
+            } else {
+                Store.addItem(this, t, Store.parseNum(price.text.toString()))
+                render()
+            }
+        })
+        content.addView(c1)
+
+        val c2 = card()
+        val total = items.sumOf { it.price }
+        c2.addView(label("طلبات البيت · " + items.size + " حاجة"))
+        if (items.isEmpty()) {
+            c2.addView(emptyBlock("مفيش طلبات لسه", "ضيف أول حاجة، أو من الودجت على الشاشة الرئيسية"))
+        } else {
+            items.forEach { item ->
+                val row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                row.gravity = Gravity.CENTER_VERTICAL
+                row.setPadding(0, dp(8), 0, dp(8))
+
+                val cb = CheckBox(this)
+                cb.isChecked = item.done
+                cb.text = item.title + if (item.price > 0) " · " + Store.money(item.price) + " ج.م" else ""
+                cb.textSize = 13f
+                cb.setTextColor(if (item.done) textMut else textMain)
+                if (item.done) cb.paintFlags = cb.paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
+                cb.setOnCheckedChangeListener { _, _ -> Store.toggleItem(this, item.id); render() }
+                row.addView(cb, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+                val del = TextView(this)
+                del.text = "×"
+                del.textSize = 18f
+                del.setTextColor(0xFFC0392B.toInt())
+                del.setPadding(dp(10), dp(2), dp(10), dp(2))
+                del.setOnClickListener { Store.deleteItem(this, item.id); render() }
+                row.addView(del)
+
+                c2.addView(row)
+            }
+            c2.addView(label("إجمالي " + Store.money(total) + " ج.م", true))
+        }
+        content.addView(c2)
+    }
+
+    private fun incomeScreen() {
+        val incomes = Store.incomes(this)
+        val c1 = card()
+        c1.addView(label("سجّل دخل"))
+        val name = edit("مصدر الدخل")
+        val amount = edit("المبلغ", true)
+        c1.addView(name)
+        c1.addView(amount)
+
+        val spinner = Spinner(this)
+        val periods = listOf("يوم", "أسبوع", "شهر")
+        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, periods)
+        spinner.adapter = adapter
+        spinner.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        c1.addView(spinner)
+
+        c1.addView(primary("سجّل الدخل") {
+            val t = name.text.toString().trim()
+            val a = Store.parseNum(amount.text.toString())
+            if (t.isEmpty() || a <= 0L) {
+                Toast.makeText(this, "اكتب المصدر والمبلغ", Toast.LENGTH_SHORT).show()
+            } else {
+                val key = listOf("day", "week", "month")[spinner.selectedItemPosition]
+                Store.addIncome(this, t, a, key)
+                render()
+            }
+        })
+        content.addView(c1)
+
+        val now = System.currentTimeMillis()
+        val c2 = card()
+        c2.addView(label("إجمالي الدخل"))
+        val facts = LinearLayout(this)
+        facts.orientation = LinearLayout.HORIZONTAL
+        facts.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        facts.addView(fact("النهاردة", Store.money(incomes.filter { sameDay(it.at, now) }.sumOf { it.amount })), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        facts.addView(fact("الأسبوع", Store.money(incomes.filter { sameWeek(it.at, now) }.sumOf { it.amount })), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        facts.addView(fact("الشهر", Store.money(incomes.filter { sameMonth(it.at, now) }.sumOf { it.amount })), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        c2.addView(facts)
+        content.addView(c2)
+
+        val c3 = card()
+        c3.addView(label("الدخل المسجل"))
+        if (incomes.isEmpty()) {
+            c3.addView(emptyBlock("مفيش دخل مسجل", "سجّل أول دخل من الفوق"))
+        } else {
+            incomes.sortedByDescending { it.at }.forEach { inc ->
+                val row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                row.gravity = Gravity.CENTER_VERTICAL
+                row.setPadding(0, dp(8), 0, dp(8))
+                val t = TextView(this)
+                t.text = inc.title
+                t.textSize = 13f
+                t.setTextColor(textMain)
+                row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                val v = TextView(this)
+                v.text = Store.money(inc.amount) + " ج.م"
+                v.textSize = 13f
+                v.setTextColor(accent)
+                v.setTypeface(null, Typeface.BOLD)
+                row.addView(v)
+                val del = TextView(this)
+                del.text = "×"
+                del.textSize = 18f
+                del.setTextColor(0xFFC0392B.toInt())
+                del.setPadding(dp(10), dp(2), dp(10), dp(2))
+                del.setOnClickListener { Store.deleteIncome(this, inc.id); render() }
+                row.addView(del)
+                c3.addView(row)
+            }
+        }
+        content.addView(c3)
+    }
+
+    private fun settingsScreen() {
+        val c1 = card()
+        c1.addView(label("ميزانية الشهر"))
+        val current = Store.budget(this)
+        val field = edit("مثلا 4500", true)
+        if (current > 0L) field.setText(current.toString())
+        c1.addView(field)
+        c1.addView(primary("احفظ الميزانية") {
+            val v = Store.parseNum(field.text.toString())
+            Store.setBudget(this, v)
+            Toast.makeText(this, if (v > 0L) "اتحفظت" else "الميزانية اتشالت", Toast.LENGTH_SHORT).show()
+            render()
+        })
+        content.addView(c1)
+
+        val c2 = card()
+        c2.addView(label("الودجت"))
+        c2.addView(label("طلبات البيت وميزانية الشهر ليهم ودجت على الشاشة الرئيسية. ضغط مطول على الشاشة، اختار ودجت، وبعدين فلوسي.", true))
+        content.addView(c2)
+
+        val c3 = card()
+        c3.addView(label("عن التطبيق"))
+        c3.addView(label("فلوسي · نسخة 0.2", true))
+        content.addView(c3)
+    }
+
+    // ---------- helpers ----------
+    private fun card(): LinearLayout {
+        val c = LinearLayout(this)
+        c.orientation = LinearLayout.VERTICAL
+        c.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        c.background = rounded(cardColor, 14)
+        c.setPadding(dp(14), dp(14), dp(14), dp(14))
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.setMargins(0, dp(10), 0, 0)
+        c.layoutParams = lp
+        return c
+    }
+
+    private fun label(text: String, muted: Boolean = false): TextView {
+        val t = TextView(this)
+        t.text = text
+        t.textSize = if (muted) 11f else 14f
+        t.setTextColor(if (muted) textMut else textMain)
+        if (!muted) t.setTypeface(null, Typeface.BOLD)
+        t.setPadding(0, dp(2), 0, dp(4))
+        return t
+    }
+
+    private fun emptyBlock(title: String, sub: String): LinearLayout {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.gravity = Gravity.CENTER
+        box.setPadding(0, dp(18), 0, dp(18))
+        val t = TextView(this)
+        t.text = title
+        t.textSize = 13f
+        t.setTextColor(textMain)
+        t.setTypeface(null, Typeface.BOLD)
+        box.addView(t)
+        val s = TextView(this)
+        s.text = sub
+        s.textSize = 11f
+        s.setTextColor(textMut)
+        s.gravity = Gravity.CENTER
+        s.setPadding(0, dp(4), 0, 0)
+        box.addView(s)
+        return box
+    }
+
+    private fun fact(title: String, value: String): LinearLayout {
+        val v = LinearLayout(this)
+        v.orientation = LinearLayout.VERTICAL
+        v.gravity = Gravity.CENTER
+        val t = TextView(this)
+        t.text = title
+        t.textSize = 10f
+        t.setTextColor(textMut)
+        v.addView(t)
+        val b = TextView(this)
+        b.text = value
+        b.textSize = 13f
+        b.setTextColor(textMain)
+        b.setTypeface(null, Typeface.BOLD)
+        v.addView(b)
+        return v
+    }
+
+    private fun expenseRow(e: Expense): LinearLayout {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(0, dp(8), 0, dp(8))
+
+        val t = TextView(this)
+        t.text = e.title
+        t.textSize = 13f
+        t.setTextColor(textMain)
+        row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        val v = TextView(this)
+        v.text = Store.money(e.amount) + " ج.م"
+        v.textSize = 13f
+        v.setTextColor(accent)
+        v.setTypeface(null, Typeface.BOLD)
+        row.addView(v)
+
+        val del = TextView(this)
+        del.text = "×"
+        del.textSize = 18f
+        del.setTextColor(0xFFC0392B.toInt())
+        del.setPadding(dp(10), dp(2), dp(10), dp(2))
+        del.setOnClickListener { Store.deleteExpense(this, e.id); render() }
+        row.addView(del)
+        return row
+    }
+
+    private fun edit(hint: String, numeric: Boolean = false): EditText {
+        val e = EditText(this)
+        e.hint = hint
+        e.textSize = 13f
+        e.setSingleLine(true)
+        if (numeric) e.inputType = InputType.TYPE_CLASS_NUMBER
+        e.background = rounded(0xFFF4F6F8.toInt(), 10)
+        e.setPadding(dp(12), dp(8), dp(12), dp(8))
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.setMargins(0, dp(6), 0, 0)
+        e.layoutParams = lp
+        return e
+    }
+
+    private fun primary(text: String, onClick: () -> Unit): TextView {
+        val b = TextView(this)
+        b.text = text
+        b.textSize = 13f
+        b.gravity = Gravity.CENTER
+        b.setTextColor(0xFFFFFFFF.toInt())
+        b.setTypeface(null, Typeface.BOLD)
+        b.background = rounded(accent, 12)
+        b.setPadding(0, dp(11), 0, dp(11))
+        b.setOnClickListener { onClick() }
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.setMargins(0, dp(10), 0, 0)
+        b.layoutParams = lp
+        return b
+    }
+
+    private fun rounded(color: Int, radiusDp: Int): GradientDrawable {
+        val g = GradientDrawable()
+        g.setColor(color)
+        g.cornerRadius = dp(radiusDp).toFloat()
+        return g
+    }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun monthName(): String {
+        val cal = Calendar.getInstance()
+        val m = cal.getDisplayName(Calendar.MONTH, Calendar.LONG, Locale("ar", "EG")) ?: ""
+        return m + " " + cal.get(Calendar.YEAR)
+    }
+
+    private fun dateLabel(ms: Long): String =
+        SimpleDateFormat("EEEE، d MMMM", Locale("ar", "EG")).format(Date(ms))
+
+    private fun sameDay(a: Long, b: Long): Boolean {
+        val x = Calendar.getInstance().apply { timeInMillis = a }
+        val y = Calendar.getInstance().apply { timeInMillis = b }
+        return x.get(Calendar.YEAR) == y.get(Calendar.YEAR) &&
+            x.get(Calendar.DAY_OF_YEAR) == y.get(Calendar.DAY_OF_YEAR)
+    }
+
+    private fun sameMonth(a: Long, b: Long): Boolean {
+        val x = Calendar.getInstance().apply { timeInMillis = a }
+        val y = Calendar.getInstance().apply { timeInMillis = b }
+        return x.get(Calendar.YEAR) == y.get(Calendar.YEAR) && x.get(Calendar.MONTH) == y.get(Calendar.MONTH)
+    }
+
+    private fun sameWeek(a: Long, b: Long): Boolean {
+        val x = Calendar.getInstance().apply { timeInMillis = a }
+        val y = Calendar.getInstance().apply { timeInMillis = b }
+        val wx = x.get(Calendar.WEEK_OF_YEAR)
+        val wy = y.get(Calendar.WEEK_OF_YEAR)
+        return x.get(Calendar.YEAR) == y.get(Calendar.YEAR) && wx == wy
     }
 }
