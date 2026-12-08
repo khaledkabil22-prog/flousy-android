@@ -1,6 +1,9 @@
 package com.flousy.app
 
 import android.content.Context
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
@@ -377,6 +380,15 @@ object Store {
     const val CUR = "\u00A0ج.م"
 
     fun money(n: Long): String = NumberFormat.getIntegerInstance(Locale.US).format(n)
+
+    /** Amount plus the currency drawn smaller but on the same baseline, so the two read as one number. */
+    fun amountSpan(n: Long, frac: Float = 0.6f, prefix: String = ""): CharSequence {
+        val num = prefix + money(n)
+        val full = num + CUR
+        val sp = SpannableString(full)
+        sp.setSpan(RelativeSizeSpan(frac), num.length, full.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return sp
+    }
 
     /** "بقالة 50", "50 بقالة", "بقالة ٥٠ ج.م", "بقالة" -> (name, price). Price 0 when none. */
     fun parseQuick(raw: String): Pair<String, Long> {

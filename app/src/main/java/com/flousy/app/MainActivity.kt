@@ -242,7 +242,7 @@ class MainActivity : Activity() {
         val c1 = card()
         c1.addView(label("مصاريف النهاردة"))
         val big = TextView(this)
-        big.text = Store.money(total) + Store.CUR
+        big.text = Store.amountSpan(total, 0.5f)
         big.textSize = 30f
         big.setTextColor(textMain)
         big.setTypeface(null, Typeface.BOLD)
@@ -290,7 +290,7 @@ class MainActivity : Activity() {
         val target = Store.goalTarget(this)
         c.addView(label("التحويش · " + Store.goalName(this)))
         val big = TextView(this)
-        big.text = Store.money(bal) + Store.CUR
+        big.text = Store.amountSpan(bal, 0.5f)
         big.textSize = 28f
         big.setTextColor(accent)
         big.setTypeface(null, Typeface.BOLD)
@@ -332,7 +332,7 @@ class MainActivity : Activity() {
                 t.setTextColor(textMut)
                 row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 val v = TextView(this)
-                v.text = (if (e.amount >= 0) "+" else "-") + Store.money(Math.abs(e.amount)) + Store.CUR
+                v.text = Store.amountSpan(Math.abs(e.amount), 0.65f, if (e.amount >= 0) "+" else "-")
                 v.textSize = 12f
                 v.setTextColor(if (e.amount >= 0) accent else 0xFFC0392B.toInt())
                 v.setTypeface(null, Typeface.BOLD)
@@ -408,7 +408,7 @@ class MainActivity : Activity() {
                 t.setTextColor(textMain)
                 row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 val v = TextView(this)
-                v.text = (if (tx.income) "+" else "-") + Store.money(tx.amount) + Store.CUR
+                v.text = Store.amountSpan(tx.amount, 0.65f, if (tx.income) "+" else "-")
                 v.textSize = 13f
                 v.setTextColor(if (tx.income) accent else 0xFFC0392B.toInt())
                 v.setTypeface(null, Typeface.BOLD)
@@ -429,7 +429,7 @@ class MainActivity : Activity() {
         } else {
             val over = spentW > weekly
             val big = TextView(this)
-            big.text = if (over) "عديت بـ " + Store.money(spentW - weekly) + Store.CUR else Store.money(weekly - spentW) + Store.CUR
+            big.text = if (over) android.text.TextUtils.concat("عديت بـ ", Store.amountSpan(spentW - weekly, 0.5f)) else Store.amountSpan(weekly - spentW, 0.5f)
             big.textSize = 28f
             big.setTextColor(if (over) 0xFFC0392B.toInt() else accent)
             big.setTypeface(null, Typeface.BOLD)
@@ -511,7 +511,7 @@ class MainActivity : Activity() {
         } else {
             val left = (budget - spent).coerceAtLeast(0L)
             val big = TextView(this)
-            big.text = Store.money(left) + Store.CUR
+            big.text = Store.amountSpan(left, 0.5f)
             big.textSize = 28f
             big.setTextColor(accent)
             big.setTypeface(null, Typeface.BOLD)
@@ -667,7 +667,7 @@ class MainActivity : Activity() {
                 t.setTextColor(textMain)
                 row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 val v = TextView(this)
-                v.text = Store.money(inc.amount) + Store.CUR
+                v.text = Store.amountSpan(inc.amount, 0.65f)
                 v.textSize = 13f
                 v.setTextColor(accent)
                 v.setTypeface(null, Typeface.BOLD)
@@ -743,7 +743,7 @@ class MainActivity : Activity() {
 
         val c3 = card()
         c3.addView(label("عن التطبيق"))
-        c3.addView(label("فلوسي · نسخة 0.5.2" + if (Sync.active()) " · متزامن" else "", true))
+        c3.addView(label("فلوسي · نسخة 0.5.3" + if (Sync.active()) " · متزامن" else "", true))
         content.addView(c3)
     }
 
@@ -823,7 +823,7 @@ class MainActivity : Activity() {
         row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         val v = TextView(this)
-        v.text = Store.money(e.amount) + Store.CUR
+        v.text = Store.amountSpan(e.amount, 0.65f)
         v.textSize = 13f
         v.setTextColor(accent)
         v.setTypeface(null, Typeface.BOLD)
