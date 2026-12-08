@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Random
 
 object Reminders {
-    const val CHANNEL = "flousy_reminder"
+    const val CHANNEL = "flousy_reminder_chime"
     private const val REQ_REMINDER = 701
     private const val REQ_SYNC = 702
 
@@ -70,11 +70,23 @@ object Reminders {
         )
     }
 
+    fun soundUri(c: Context): android.net.Uri =
+        android.net.Uri.parse("android.resource://" + c.packageName + "/" + R.raw.flousy_chime)
+
+    fun ensureChannel(c: Context) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val ch = NotificationChannel(CHANNEL, "تذكير المصاريف", NotificationManager.IMPORTANCE_HIGH)
+            ch.setSound(soundUri(c), android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            nm.createNotificationChannel(ch)
+        }
+    }
+
     fun notifyNow(c: Context) {
         val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "تذكير المصاريف", NotificationManager.IMPORTANCE_DEFAULT))
-        }
+        ensureChannel(c)
         val open = PendingIntent.getActivity(
             c, 703, Intent(c, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -84,6 +96,7 @@ object Reminders {
             .setContentText("سجّلت مصاريفك؟ دوس وسجّل اللي صرفته.")
             .setContentIntent(open)
             .setAutoCancel(true)
+        if (Build.VERSION.SDK_INT < 26) b.setSound(soundUri(c))
         try {
             nm.notify(1, b.build())
         } catch (e: Exception) {

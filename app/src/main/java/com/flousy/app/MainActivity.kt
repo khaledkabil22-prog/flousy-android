@@ -66,15 +66,21 @@ class MainActivity : Activity() {
         setContentView(root)
         renderTabs()
         render()
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 5)
-        }
+        Reminders.ensureChannel(this)
         Reminders.schedule(this)
         Reminders.scheduleSync(this)
     }
 
+    private var askedNotif = false
+
     override fun onResume() {
         super.onResume()
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !askedNotif &&
+            checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            askedNotif = true
+            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 5)
+        }
         Sync.syncAsync(this) { runOnUiThread { render() } }
     }
 
@@ -437,6 +443,20 @@ class MainActivity : Activity() {
             Reminders.schedule(this)
             Toast.makeText(this, "اتحفظ", Toast.LENGTH_SHORT).show()
         })
+        val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
+        cr.addView(label(if (nm.areNotificationsEnabled()) "الإشعارات: شغالة" else "الإشعارات: مقفولة، فعّلها من الزر اللي تحت", true))
+        cr.addView(primary("فعّل الإشعارات") {
+            val i = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+            startActivity(i)
+        })
+        cr.addView(primary("جرّب إشعار دلوقتي") { Reminders.notifyNow(this) })
+        cr.addView(primary("إعدادات البطارية (خليها بدون قيود)") {
+            try {
+                startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            } catch (e: Exception) {
+            }
+        })
         content.addView(cr)
 
         val c2 = card()
@@ -446,7 +466,7 @@ class MainActivity : Activity() {
 
         val c3 = card()
         c3.addView(label("عن التطبيق"))
-        c3.addView(label("فلوسي · نسخة 0.3" + if (Sync.active()) " · متزامن" else "", true))
+        c3.addView(label("فلوسي · نسخة 0.4" + if (Sync.active()) " · متزامن" else "", true))
         content.addView(c3)
     }
 
