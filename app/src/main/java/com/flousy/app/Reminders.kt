@@ -14,7 +14,7 @@ import java.util.Random
 
 object Reminders {
     private const val MSG = "\u200Fصرفت حاجة؟ سجلها دلوقتي"
-    const val CHANNEL = "flousy_reminder_chime"
+    const val CHANNEL = "flousy_reminder_coin3"
     private const val REQ_REMINDER = 701
     private const val REQ_SYNC = 702
 
@@ -72,11 +72,12 @@ object Reminders {
     }
 
     fun soundUri(c: Context): android.net.Uri =
-        android.net.Uri.parse("android.resource://" + c.packageName + "/" + R.raw.flousy_chime)
+        android.net.Uri.parse("android.resource://" + c.packageName + "/raw/flousy_chime")
 
     fun ensureChannel(c: Context) {
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            for (old in listOf("flousy_reminder", "flousy_reminder_v2", "flousy_reminder_chime")) nm.deleteNotificationChannel(old)
             val ch = NotificationChannel(CHANNEL, "تذكير المصاريف", NotificationManager.IMPORTANCE_HIGH)
             ch.setSound(soundUri(c), android.media.AudioAttributes.Builder()
                 .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)

@@ -77,6 +77,28 @@ class MainActivity : Activity() {
     }
 
     private var askedNotif = false
+    private var downX = 0f
+    private var downY = 0f
+
+    // Swipe between tabs. Tabs are laid out right to left, so dragging left-to-right goes to the next tab.
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> { downX = ev.x; downY = ev.y }
+            android.view.MotionEvent.ACTION_UP -> {
+                val dx = ev.x - downX
+                val dy = ev.y - downY
+                if (Math.abs(dx) > dp(90) && Math.abs(dx) > Math.abs(dy) * 2) {
+                    val next = if (dx > 0) tab + 1 else tab - 1
+                    if (next in tabLabels.indices) {
+                        tab = next
+                        renderTabs()
+                        render()
+                    }
+                }
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
 
     override fun onResume() {
         super.onResume()
@@ -546,7 +568,7 @@ class MainActivity : Activity() {
 
         val c3 = card()
         c3.addView(label("عن التطبيق"))
-        c3.addView(label("فلوسي · نسخة 0.5" + if (Sync.active()) " · متزامن" else "", true))
+        c3.addView(label("فلوسي · نسخة 0.5.1" + if (Sync.active()) " · متزامن" else "", true))
         content.addView(c3)
     }
 
