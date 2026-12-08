@@ -312,7 +312,9 @@ class MainActivity : Activity() {
                 c.addView(label("على آخر " + rate.first + " أسابيع بتحوش " + Store.money(rate.second) + Store.CUR + " في الأسبوع، يعني حوالي " + weeks + " أسبوع", true))
             }
         }
-        c.addView(label("الفاضل من المصروف الأسبوعي بيتضاف هنا لوحده كل سبت بالليل", true))
+        c.addView(label(
+            if (Store.allowanceShown(this)) "الفاضل من المصروف الأسبوعي بيتضاف هنا لوحده كل سبت بالليل"
+            else "بتضيف هنا اللي بتقدر تحوشه، وبتشوف باقي كام على الهدف.", true))
         val btns = LinearLayout(this)
         btns.orientation = LinearLayout.HORIZONTAL
         btns.layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -755,7 +757,7 @@ class MainActivity : Activity() {
 
         val c3 = card()
         c3.addView(label("عن التطبيق"))
-        c3.addView(label("فلوسي · نسخة 0.5.7" + if (Sync.active()) " · متزامن" else "", true))
+        c3.addView(label("فلوسي · نسخة 0.5.8" + if (Sync.active()) " · متزامن" else "", true))
         content.addView(c3)
     }
 

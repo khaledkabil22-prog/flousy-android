@@ -287,4 +287,26 @@ class SyncTest {
         assertEquals(0L, s.getLong("savings_goal_target"))
         assertEquals("", s.optString("savings_goal_by"))
     }
+
+    @Test fun savingsBalanceSurvivesGoalChanges() {
+        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
+        Store.addSavingsManual(ctx, 2500, "تحويش")
+        assertEquals(2500L, Store.savingsBalance(ctx))
+        val bike = JSONObject().put("savings_goal_name", "عجلة").put("savings_goal_target", 10000)
+            .put("savings_goal_by", "instinct").put("savings_goal_set_at", 1796764030823L)
+        Sync.merge(ctx, bike)
+        assertEquals(2500L, Store.savingsBalance(ctx))
+        assertEquals(1, Store.savingsLog(ctx).size)
+        assertEquals("عجلة", Store.goalName(ctx))
+        Store.setGoal(ctx, "لابتوب", 20000)
+        assertEquals(2500L, Store.savingsBalance(ctx))
+        assertEquals(1, Store.savingsLog(ctx).size)
+        val snap = Sync.snapshot(ctx)
+        assertEquals(2500L, snap.getLong("savings"))
+        assertEquals(1, snap.getJSONArray("savings_log").length())
+        // a sync that brings the same log back must not double it
+        Sync.merge(ctx, JSONObject(snap.toString()))
+        assertEquals(2500L, Store.savingsBalance(ctx))
+        assertEquals(1, Store.savingsLog(ctx).size)
+    }
 }
