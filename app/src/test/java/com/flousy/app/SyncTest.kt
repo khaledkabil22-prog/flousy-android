@@ -258,7 +258,7 @@ class SyncTest {
     @Test fun theFileWinsWhenThePhoneDidNotChangeTheTag() {
         Sync.enabled = false
         ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
-        Store.addExpense(ctx, "بنزين", 1130L, "transport", "")
+        Store.addExpense(ctx, "طلب", 250L, "transport", "")
         Store.setLastSyncAt(ctx, 0L)
         val remote = JSONObject(Sync.snapshot(ctx).toString())
         remote.getJSONArray("expenses").getJSONObject(0).put("category", "fuel").put("subcategory", "")
@@ -273,7 +273,7 @@ class SyncTest {
     @Test fun aTagSetOnThePhoneIsNotUndoneByAnOlderFile() {
         Sync.enabled = false
         ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
-        Store.addExpense(ctx, "بنزين", 1130L, "transport", "")
+        Store.addExpense(ctx, "طلب", 250L, "transport", "")
         val id = Store.expenses(ctx)[0].id
         val stale = JSONObject(Sync.snapshot(ctx).toString())
         Store.setLastSyncAt(ctx, System.currentTimeMillis() - 60000L)
@@ -285,7 +285,7 @@ class SyncTest {
     @Test fun theFileCanClearATagItOwns() {
         Sync.enabled = false
         ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
-        Store.addExpense(ctx, "كارتة", 15L, "transport", "taxi")
+        Store.addExpense(ctx, "ساندوتش", 40L, "transport", "taxi")
         Store.setLastSyncAt(ctx, 0L)
         val remote = JSONObject(Sync.snapshot(ctx).toString())
         remote.getJSONArray("expenses").getJSONObject(0).put("category", "").put("subcategory", "")
@@ -298,23 +298,23 @@ class SyncTest {
         Sync.enabled = false
         ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
         val lines = listOf(
-            ExpenseLine("لبن بخيره", 1.0, "500 مل", 27.0),
-            ExpenseLine("زبادي جهينة", 2.0, "180 جم", 14.0)
+            ExpenseLine("عصير", 1.0, "لتر", 30.0),
+            ExpenseLine("زبادي", 2.0, "علبة", 15.0)
         )
         Store.saveExpenses(ctx, mutableListOf(Expense(500L, "بقالة", 55L, 1_800_000_000_000L, "food", "grocery", lines)))
         // what the phone sends carries the breakdown
         val snap = Sync.snapshot(ctx)
         val sent = snap.getJSONArray("expenses").getJSONObject(0)
         assertEquals(2, sent.getJSONArray("lines").length())
-        assertEquals("زبادي جهينة", sent.getJSONArray("lines").getJSONObject(1).getString("name"))
+        assertEquals("زبادي", sent.getJSONArray("lines").getJSONObject(1).getString("name"))
         // and what comes back from the file lands on the phone, with the prices as written
         val remote = JSONObject(snap.toString())
-        remote.getJSONArray("expenses").getJSONObject(0).put("lines", Store.linesJson(listOf(ExpenseLine("جبنة عبور لاند", 1.0, "500 جم", 55.0))))
+        remote.getJSONArray("expenses").getJSONObject(0).put("lines", Store.linesJson(listOf(ExpenseLine("جبنة", 1.0, "علبة", 50.0))))
         Sync.merge(ctx, remote)
         val got = Store.expenses(ctx)[0]
         assertEquals(1, got.lines.size)
-        assertEquals("جبنة عبور لاند", got.lines[0].name)
-        assertEquals(55.0, got.lines[0].price, 0.001)
+        assertEquals("جبنة", got.lines[0].name)
+        assertEquals(50.0, got.lines[0].price, 0.001)
         // a row with no lines key never wipes the ones the phone already has
         val noLines = JSONObject(Sync.snapshot(ctx).toString())
         noLines.getJSONArray("expenses").getJSONObject(0).remove("lines")

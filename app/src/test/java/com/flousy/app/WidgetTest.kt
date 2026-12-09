@@ -44,7 +44,7 @@ class WidgetTest {
     fun anItemStillWaitingOnItsPriceSaysSo() {
         val ctx = RuntimeEnvironment.getApplication()
         Store.saveItems(ctx, mutableListOf())
-        Store.addItem(ctx, "كيس لبن بخيره نص لتر")
+        Store.addItem(ctx, "كيس لبن")
         Store.addItem(ctx, "كيلو طماطم", 22)
         val root = HouseWidgetProvider.build(ctx).apply(ctx, FrameLayout(ctx))
         assertEquals("بيتسعّر...", root.findViewById<TextView>(R.id.price0).text.toString())
@@ -78,7 +78,7 @@ class WidgetTest {
     fun theScrolledRowCarriesItsItemAndItsActions() {
         val ctx = RuntimeEnvironment.getApplication()
         Store.saveItems(ctx, mutableListOf())
-        Store.addItem(ctx, "كيس لبن بخيره نص لتر", 0)
+        Store.addItem(ctx, "كيس لبن", 0)
         val f = HouseWidgetService.Factory(ctx)
         f.onDataSetChanged()
         val row = f.getViewAt(0)!!.apply(ctx, FrameLayout(ctx))
