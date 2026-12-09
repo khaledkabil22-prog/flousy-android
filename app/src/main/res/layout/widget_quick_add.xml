@@ -7,15 +7,15 @@
     android:layoutDirection="rtl"
     android:gravity="center"
     android:background="@drawable/widget_quick_add_bg"
-    android:paddingStart="8dp"
-    android:paddingEnd="8dp">
+    android:paddingStart="6dp"
+    android:paddingEnd="6dp">
 
     <TextView
         android:id="@+id/quick_plus"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="+"
-        android:textSize="18sp"
+        android:textSize="30sp"
         android:textStyle="bold"
         android:textColor="#FFFFFF"
         android:includeFontPadding="false"
@@ -25,10 +25,10 @@
         android:id="@+id/quick_label"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="5dp"
+        android:layout_marginStart="6dp"
         android:fontFamily="@font/tajawal_bold"
         android:text="@string/quick_add_label"
-        android:textSize="11sp"
+        android:textSize="16sp"
         android:textStyle="bold"
         android:textColor="#FFFFFF"
         android:includeFontPadding="false"

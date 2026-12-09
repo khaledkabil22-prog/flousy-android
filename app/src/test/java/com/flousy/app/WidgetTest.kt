@@ -93,11 +93,19 @@ class WidgetTest {
         val ctx = RuntimeEnvironment.getApplication()
         val root = QuickAddWidgetProvider.build(ctx).apply(ctx, FrameLayout(ctx))
         assertEquals("زوّد طلب", root.findViewById<TextView>(R.id.quick_label).text.toString())
-        // squeezed to one cell, the label drops away and the + carries it alone
-        assertTrue(QuickAddWidgetProvider.tightFor(40))
-        assertFalse(QuickAddWidgetProvider.tightFor(110))
-        val tiny = QuickAddWidgetProvider.build(ctx, true).apply(ctx, FrameLayout(ctx))
+        // a single cell keeps only the +, and it fills the tile
+        val square = QuickAddWidgetProvider.lookFor(40, 40)
+        assertFalse(square.showLabel)
+        assertTrue(square.plusSp >= 26f)
+        val tiny = QuickAddWidgetProvider.build(ctx, 40, 40).apply(ctx, FrameLayout(ctx))
         assertEquals(View.GONE, tiny.findViewById<View>(R.id.quick_label).visibility)
+        // the type grows with the tile
+        val two = QuickAddWidgetProvider.lookFor(110, 40)
+        val wide = QuickAddWidgetProvider.lookFor(250, 60)
+        assertTrue(two.showLabel && wide.showLabel)
+        assertTrue(wide.plusSp > two.plusSp)
+        assertTrue(wide.labelSp > two.labelSp)
+        assertTrue(two.plusSp > 26f && two.labelSp > 15f)
     }
 
     @Test

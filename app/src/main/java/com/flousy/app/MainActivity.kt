@@ -482,7 +482,7 @@ class MainActivity : Activity() {
 
         val c1 = card()
         c1.addView(label("ضيف حاجة للبيت"))
-        val name = edit("الطلب (أو: زيت 95)")
+        val name = edit("")
         c1.addView(name)
         c1.addView(label("اكتب الاسم بس، والسعر بيتحط لوحده.", true))
         c1.addView(primary("ضيف") {
@@ -503,7 +503,7 @@ class MainActivity : Activity() {
 
         val c2 = card()
         val total = items.sumOf { it.price }
-        c2.addView(label("طلبات البيت · " + items.size + " حاجة"))
+        c2.addView(label("طلبات البيت"))
         if (items.isEmpty()) {
             c2.addView(emptyBlock("مفيش طلبات لسه", "ضيف أول حاجة، أو من الودجت على الشاشة الرئيسية"))
         } else {
