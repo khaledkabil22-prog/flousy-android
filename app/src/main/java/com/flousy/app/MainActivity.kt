@@ -293,7 +293,7 @@ class MainActivity : Activity() {
 
         val c2 = card()
         c2.addView(label("سجّل مصروف"))
-        val name = edit("اسم المصروف (أو اكتب: بقالة 50)")
+        val name = edit("")
         val amount = edit("المبلغ", true)
         quickName = name
         c2.addView(name)
