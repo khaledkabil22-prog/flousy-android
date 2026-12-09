@@ -1,12 +1,22 @@
 # Flousy data format (data.json)
 
 What the app reads and writes in the private `flousy-data` repo. Additive only: unknown keys are
-ignored, missing keys keep their defaults. `version` is currently 2 and goes to 3 when categories land.
+ignored, missing keys keep their defaults.
 
-## Categories (new, version 3)
+**The `version` field is not a gate and nobody bumps it.** The app reads whatever `version` says and
+reads `categories`, `budgets`, `category` and `subcategory` whenever they are present. A file with
+categories at `version: 2` is read normally. Leaving the version alone is the rule on both sides.
 
-A flat list of parent categories, each with its own subcategories. Ids are lowercase ASCII, stable
-forever; the Arabic names are display only and may be renamed.
+## Categories
+
+The starter set ships with the app at `app/src/main/assets/categories.json`, and that file is the one
+list both sides use: the app bundles it, the pricing side reads it from the repo. A flat list of
+parent categories, each with its own subcategories. Ids are lowercase ASCII, stable forever; the
+Arabic names are display only and may be renamed.
+
+The pricing side only ever adds an id when nothing in this list fits, and when it does it adds it to
+this same file. data.json may carry a `categories` list; if it does, the app merges it over the
+starter set, so a new id works before a new app build ships.
 
 ```json
 "categories": [

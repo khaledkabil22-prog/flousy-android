@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "categories": [
+    { "id": "food", "name": "أكل وشرب", "subs": [
+      { "id": "grocery", "name": "بقالة" },
+      { "id": "outside", "name": "أكل برة" },
+      { "id": "coffee", "name": "قهوة" }
+    ]},
+    { "id": "transport", "name": "مواصلات", "subs": [
+      { "id": "taxi", "name": "تاكسي" },
+      { "id": "public", "name": "نقل عام" },
+      { "id": "fuel", "name": "بنزين" }
+    ]},
+    { "id": "home", "name": "البيت", "subs": [
+      { "id": "cleaning", "name": "منظفات" },
+      { "id": "furniture", "name": "فرش" },
+      { "id": "repairs", "name": "تصليحات" }
+    ]},
+    { "id": "health", "name": "صحة", "subs": [
+      { "id": "pharmacy", "name": "دوا" },
+      { "id": "doctor", "name": "دكتور" }
+    ]},
+    { "id": "bills", "name": "فواتير", "subs": [
+      { "id": "phone", "name": "موبايل" },
+      { "id": "internet", "name": "نت" },
+      { "id": "electricity", "name": "كهربا" },
+      { "id": "water", "name": "مياه" }
+    ]},
+    { "id": "clothes", "name": "هدوم", "subs": [] },
+    { "id": "fun", "name": "ترفيه", "subs": [] },
+    { "id": "other", "name": "حاجات تانية", "subs": [] }
+  ]
+}
