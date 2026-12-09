@@ -11,8 +11,8 @@ android {
         applicationId = "com.flousy.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 30
-        versionName = "0.11.0"
+        versionCode = 31
+        versionName = "0.11.1"
     }
 
     buildTypes {

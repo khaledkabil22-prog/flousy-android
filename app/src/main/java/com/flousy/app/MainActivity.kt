@@ -1125,7 +1125,7 @@ class MainActivity : Activity() {
         if (list.isNotEmpty()) {
             val c2 = card()
             c2.addView(label("مصاريف اليوم"))
-            list.forEach { c2.addView(expenseRow(it)) }
+            list.forEach { c2.addView(expenseRow(it, showType = true)) }
             content.addView(c2)
         }
     }
@@ -1177,7 +1177,7 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun expenseRow(e: Expense): LinearLayout {
+    private fun expenseRow(e: Expense, showType: Boolean = false): LinearLayout {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         row.layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -1185,13 +1185,30 @@ class MainActivity : Activity() {
         row.setPadding(0, dp(8), 0, dp(8))
         row.setOnClickListener { openExpense = e.id; render() }
 
-        val t = TextView(this)
         val cat = Categories.label(this, e.category, e.sub)
-        val catPart = cat.split(" · ").lastOrNull() ?: ""
-        t.text = if (cat.isNotEmpty() && !e.title.contains(catPart)) e.title + " · " + cat else e.title
-        t.textSize = 13f
-        t.setTextColor(textMain)
-        row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (showType) {
+            val left = LinearLayout(this)
+            left.orientation = LinearLayout.VERTICAL
+            left.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            val t = TextView(this)
+            t.text = e.title
+            t.textSize = 13f
+            t.setTextColor(textMain)
+            left.addView(t)
+            val ty = TextView(this)
+            ty.text = if (cat.isEmpty()) "حاجات تانية" else cat
+            ty.textSize = 11f
+            ty.setTextColor(textMut)
+            left.addView(ty)
+            row.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        } else {
+            val t = TextView(this)
+            val catPart = cat.split(" · ").lastOrNull() ?: ""
+            t.text = if (cat.isNotEmpty() && !e.title.contains(catPart)) e.title + " · " + cat else e.title
+            t.textSize = 13f
+            t.setTextColor(textMain)
+            row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
 
         val v = TextView(this)
         v.text = Store.amountSpan(e.amount, 0.65f)
