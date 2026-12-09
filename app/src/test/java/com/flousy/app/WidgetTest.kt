@@ -41,14 +41,22 @@ class WidgetTest {
     }
 
     @Test
-    fun anUnknownPriceStaysEmpty() {
+    fun anItemStillWaitingOnItsPriceSaysSo() {
         val ctx = RuntimeEnvironment.getApplication()
         Store.saveItems(ctx, mutableListOf())
         Store.addItem(ctx, "كيس لبن بخيره نص لتر")
         Store.addItem(ctx, "كيلو طماطم", 22)
         val root = HouseWidgetProvider.build(ctx).apply(ctx, FrameLayout(ctx))
-        assertEquals("", root.findViewById<TextView>(R.id.price0).text.toString())
+        assertEquals("بيتسعّر...", root.findViewById<TextView>(R.id.price0).text.toString())
         assertTrue(root.findViewById<TextView>(R.id.price1).text.toString().contains("22"))
+    }
+
+    @Test
+    fun aRowThatOwesNoPriceStaysEmpty() {
+        val ctx = RuntimeEnvironment.getApplication()
+        Store.saveItems(ctx, mutableListOf(Item(1L, "كيس لبن", 0L, false, false)))
+        val root = HouseWidgetProvider.build(ctx).apply(ctx, FrameLayout(ctx))
+        assertEquals("", root.findViewById<TextView>(R.id.price0).text.toString())
     }
 
     @Test
@@ -75,7 +83,7 @@ class WidgetTest {
         f.onDataSetChanged()
         val row = f.getViewAt(0)!!.apply(ctx, FrameLayout(ctx))
         assertTrue(row.findViewById<TextView>(R.id.txt).text.toString().contains("لبن"))
-        assertEquals("", row.findViewById<TextView>(R.id.price).text.toString())
+        assertEquals("بيتسعّر...", row.findViewById<TextView>(R.id.price).text.toString())
         assertNotNull(row.findViewById<View>(R.id.tick))
         assertNotNull(row.findViewById<View>(R.id.del))
     }

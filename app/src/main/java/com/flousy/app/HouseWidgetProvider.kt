@@ -22,6 +22,7 @@ class HouseWidgetProvider : AppWidgetProvider() {
         const val ACTION_DELETE = "com.flousy.app.HOUSE_DELETE"
         const val ACTION_ITEM = "com.flousy.app.HOUSE_ITEM"
         const val MAX_ROWS = 6
+        const val PRICE_PENDING = "بيتسعّر..."
 
         private val ROW_IDS = intArrayOf(R.id.row0, R.id.row1, R.id.row2, R.id.row3, R.id.row4, R.id.row5)
         private val TXT_IDS = intArrayOf(R.id.txt0, R.id.txt1, R.id.txt2, R.id.txt3, R.id.txt4, R.id.txt5)
@@ -37,9 +38,11 @@ class HouseWidgetProvider : AppWidgetProvider() {
             return PendingIntent.getBroadcast(context, (action.hashCode() * 31 + id.toInt()), i, flags)
         }
 
-        private fun openApp(context: Context): PendingIntent {
+        /** Tapping the card opens the requests page itself, not whatever screen the app was left on. */
+        private fun openRequests(context: Context): PendingIntent {
             val i = Intent(context, MainActivity::class.java)
-            i.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            i.putExtra(MainActivity.EXTRA_TAB, 2)
+            i.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             return PendingIntent.getActivity(context, 11, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
 
@@ -95,10 +98,14 @@ class HouseWidgetProvider : AppWidgetProvider() {
                 val item = ordered[i]
                 views.setViewVisibility(ROW_IDS[i], View.VISIBLE)
                 views.setTextViewText(TXT_IDS[i], "\u200F" + item.title)
-                // an unknown price stays empty: a placeholder that never resolves is worse than nothing
+                // an item still waiting on its price says so, exactly as it did before
                 views.setTextViewText(
                     PRICE_IDS[i],
-                    if (item.price > 0L) "\u200F" + Store.money(item.price) + Store.CUR else ""
+                    when {
+                        item.price > 0L -> "\u200F" + Store.money(item.price) + Store.CUR
+                        Store.pricing(item) -> PRICE_PENDING
+                        else -> ""
+                    }
                 )
                 views.setTextViewText(TICK_IDS[i], if (item.done) "\u2713" else "\u25CB")
                 views.setTextColor(TICK_IDS[i], if (item.done) 0xFF1F9D63.toInt() else 0xFFC6CCD4.toInt())
@@ -112,7 +119,8 @@ class HouseWidgetProvider : AppWidgetProvider() {
             }
 
             views.setOnClickPendingIntent(R.id.widget_add, addItemIntent(context))
-            views.setOnClickPendingIntent(R.id.widget_head, openApp(context))
+            views.setOnClickPendingIntent(R.id.widget_head, openRequests(context))
+            views.setOnClickPendingIntent(R.id.widget_root, openRequests(context))
             return views
         }
 
@@ -125,7 +133,8 @@ class HouseWidgetProvider : AppWidgetProvider() {
             views.setRemoteAdapter(R.id.house_list_view, Intent(context, HouseWidgetService::class.java))
             views.setPendingIntentTemplate(R.id.house_list_view, itemTemplate(context))
             views.setOnClickPendingIntent(R.id.widget_add, addItemIntent(context))
-            views.setOnClickPendingIntent(R.id.widget_head, openApp(context))
+            views.setOnClickPendingIntent(R.id.widget_head, openRequests(context))
+            views.setOnClickPendingIntent(R.id.widget_root, openRequests(context))
             return views
         }
     }

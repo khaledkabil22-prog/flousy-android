@@ -95,7 +95,22 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleOpenAdd()
+        handleOpenTab()
     }
+
+    /** The widget opens straight on the requests page, not wherever the app was left. */
+    private fun handleOpenTab() {
+        val wanted = intent?.getIntExtra(EXTRA_TAB, -1) ?: -1
+        if (wanted in tabLabels.indices) {
+            intent.removeExtra(EXTRA_TAB)
+            tab = wanted
+            renderTabs()
+            render()
+        }
+    }
+
+    companion object { const val EXTRA_TAB = "tab" }
 
     private fun handleOpenAdd() {
         if (intent?.getBooleanExtra("open_add", false) == true) {
@@ -137,6 +152,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         handleOpenAdd()
+        handleOpenTab()
         if (android.os.Build.VERSION.SDK_INT >= 33 && !askedNotif &&
             checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {

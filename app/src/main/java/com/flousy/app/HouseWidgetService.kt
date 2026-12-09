@@ -38,8 +38,14 @@ class HouseWidgetService : RemoteViewsService() {
                 R.id.txt, "setPaintFlags",
                 if (item.done) Paint.STRIKE_THRU_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG else Paint.ANTI_ALIAS_FLAG
             )
-            // an unknown price stays empty rather than showing a placeholder that never resolves
-            rv.setTextViewText(R.id.price, if (item.price > 0L) "\u200F" + Store.money(item.price) + Store.CUR else "")
+            rv.setTextViewText(
+                R.id.price,
+                when {
+                    item.price > 0L -> "\u200F" + Store.money(item.price) + Store.CUR
+                    Store.pricing(item) -> HouseWidgetProvider.PRICE_PENDING
+                    else -> ""
+                }
+            )
             rv.setOnClickFillInIntent(R.id.row_root, Intent().putExtra("what", "toggle").putExtra("id", item.id))
             rv.setOnClickFillInIntent(R.id.del, Intent().putExtra("what", "delete").putExtra("id", item.id))
             return rv
