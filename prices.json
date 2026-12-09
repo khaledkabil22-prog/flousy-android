@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "currency": "EGP",
+  "updated_at": "2026-12-09",
+  "receipts": [
+    {"shop": "ماركت النحاس", "place": "القنطرة شرق", "date": "2026-12-09", "paid_total": 125.0, "items": 5}
+  ],
+  "entries": [
+    {"item": "لبن بخيره", "unit": "500 مل", "quantity": 1, "price": 27.0, "shop": "ماركت النحاس", "place": "القنطرة شرق", "date": "2026-12-09", "source": "receipt", "total": 27.0},
+    {"item": "مرقة كنور", "unit": "8 جم", "quantity": 5, "price": 1.0, "shop": "ماركت النحاس", "place": "القنطرة شرق", "date": "2026-12-09", "source": "receipt", "total": 5.0},
+    {"item": "شيبسي تايجر", "unit": "قطعة", "quantity": 1, "price": 10.0, "shop": "ماركت النحاس", "place": "القنطرة شرق", "date": "2026-12-09", "source": "receipt", "total": 10.0},
+    {"item": "جبنة عبور لاند", "unit": "500 جم", "quantity": 1, "price": 55.0, "shop": "ماركت النحاس", "place": "القنطرة شرق", "date": "2026-12-09", "source": "receipt", "total": 55.0},
+    {"item": "زبادي جهينة", "unit": "180 جم", "quantity": 2, "price": 14.0, "shop": "ماركت النحاس", "place": "القنطرة شرق", "date": "2026-12-09", "source": "receipt", "total": 28.0},
+    {"item": "خيار", "unit": "نص كيلو", "quantity": 1, "price": 15.0, "shop": null, "place": null, "date": "2026-12-09", "source": "verbal", "total": 15.0},
+    {"item": "طماطم", "unit": "كيلو", "quantity": 1, "price": 20.0, "shop": null, "place": null, "date": "2026-12-09", "source": "verbal", "total": 20.0}
+  ]
+}

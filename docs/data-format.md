@@ -65,3 +65,20 @@ transport.
 `price`, `price_source`, `price_by`, `price_updated_at`, `needs_price`, `done`, plus
 `prev_price` and `prev_price_at`: the price before the last change, used to show
 "بقى 25 ج.م بعد ما كان 23 ج.م". Never write `prev_price` by hand; the app keeps it.
+
+## Prices (prices.json)
+
+What things actually cost him, so a later shopping list starts from his own numbers instead of a
+guess. One line per item bought, newest appended at the end; nothing is ever rewritten in place.
+
+```json
+{ "item": "لبن بخيره", "unit": "500 مل", "quantity": 1, "price": 27.0,
+  "shop": "ماركت النحاس", "place": "القنطرة شرق", "date": "2026-12-09",
+  "source": "receipt", "total": 27.0 }
+```
+
+* `price` is the unit price in EGP; `quantity` is how many, and `total` is price times quantity.
+* `shop` and `place` are `null` when he gave the price by word rather than on a receipt;
+  `source` is `receipt` or `verbal`.
+* The newest entry for an item is his current price for it.
+
