@@ -583,7 +583,7 @@ class MainActivity : Activity() {
         }
         verdict.textSize = 13f
         verdict.setTypeface(null, Typeface.BOLD)
-        verdict.setTextColor(if (diff > 0L) danger else accent)
+        verdict.setTextColor(if (diff > 0L && lastSpent > 0L) danger else accent)
         verdict.setPadding(0, dp(6), 0, 0)
         cmp.addView(verdict)
         cmp.addView(label("المقارنة لحد نفس اليوم من الشهر، مش الشهر كامل", true))
