@@ -540,6 +540,14 @@ class MainActivity : Activity() {
                 row.addView(del)
 
                 c2.addView(row)
+                if (item.price > 0L && item.prevPrice > 0L && item.prevPrice != item.price) {
+                    val moved = TextView(this)
+                    moved.text = "بقى " + Store.money(item.price) + Store.CUR + " بعد ما كان " + Store.money(item.prevPrice) + Store.CUR
+                    moved.textSize = 12f
+                    moved.setTextColor(accent)
+                    moved.setPadding(0, 0, dp(6), dp(6))
+                    c2.addView(moved)
+                }
                 if (item.source.isNotEmpty() && item.source != "manual" && item.price > 0) {
                     c2.addView(label(item.source, true))
                 }

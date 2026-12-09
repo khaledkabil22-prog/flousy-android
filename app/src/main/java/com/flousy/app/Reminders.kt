@@ -230,6 +230,13 @@ class BootReceiver : BroadcastReceiver() {
         Reminders.ensureWatchdog(context)
         Reminders.scheduleSync(context)
         Widgets.refreshAll(context)
+        try {
+            val req = androidx.work.OneTimeWorkRequestBuilder<WidgetWarmWorker>()
+                .setInitialDelay(20, TimeUnit.SECONDS).build()
+            WorkManager.getInstance(context.applicationContext)
+                .enqueueUniqueWork("flousy_widget_warm", androidx.work.ExistingWorkPolicy.REPLACE, req)
+        } catch (e: Exception) {
+        }
     }
 }
 

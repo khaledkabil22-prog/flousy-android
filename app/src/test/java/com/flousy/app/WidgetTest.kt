@@ -109,6 +109,17 @@ class WidgetTest {
     }
 
     @Test
+    fun theHeaderCarriesTheMoneyTotal() {
+        val ctx = RuntimeEnvironment.getApplication()
+        Store.saveItems(ctx, mutableListOf())
+        Store.addItem(ctx, "زيت", 180)
+        Store.addItem(ctx, "أرز", 150)
+        val root = HouseWidgetProvider.build(ctx).apply(ctx, FrameLayout(ctx))
+        val total = root.findViewById<TextView>(R.id.widget_total).text.toString()
+        assertTrue(total.contains("330"))
+    }
+
+    @Test
     fun aSmallWidgetShowsFewerRows() {
         assertEquals(2, HouseWidgetProvider.rowsFor(100))
         assertEquals(4, HouseWidgetProvider.rowsFor(200))

@@ -11,7 +11,7 @@ import java.text.NumberFormat
 import java.util.Calendar
 import java.util.Locale
 
-data class Item(val id: Long, val title: String, val price: Long, val done: Boolean, val needsPrice: Boolean = false, val source: String = "", val priceBy: String = "", val priceAt: Long = 0L)
+data class Item(val id: Long, val title: String, val price: Long, val done: Boolean, val needsPrice: Boolean = false, val source: String = "", val priceBy: String = "", val priceAt: Long = 0L, val prevPrice: Long = 0L, val prevAt: Long = 0L)
 data class Expense(val id: Long, val title: String, val amount: Long, val at: Long, val category: String = "")
 data class Saving(val id: Long, val at: Long, val amount: Long, val kind: String, val note: String, val weekStart: Long)
 data class Income(val id: Long, val title: String, val amount: Long, val at: Long, val period: String)
@@ -22,6 +22,7 @@ object Store {
     private const val K_EXPENSES = "expenses"
     private const val K_INCOMES = "incomes"
     private const val K_BUDGET = "budget"
+    private const val K_SNAP = "widget_items_snapshot"
 
     private fun p(c: Context): SharedPreferences =
         c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -152,14 +153,17 @@ object Store {
 
     // ---- household items ----
     fun items(c: Context): MutableList<Item> {
-        val raw = p(c).getString(K_ITEMS, "") ?: ""
+        val stored = p(c).getString(K_ITEMS, "") ?: ""
+        // if the list itself is gone (a widget redrawn before the store is readable), fall back to the
+        // last thing the widget showed rather than going blank
+        val raw = if (stored.isEmpty()) p(c).getString(K_SNAP, "") ?: "" else stored
         val out = mutableListOf<Item>()
         if (raw.isEmpty()) return out
         try {
             val arr = JSONArray(raw)
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                out.add(Item(o.optLong("id"), o.optString("title"), o.optLong("price"), o.optBoolean("done"), o.optBoolean("needs_price"), o.optString("source"), o.optString("price_by"), o.optLong("price_at")))
+                out.add(Item(o.optLong("id"), o.optString("title"), o.optLong("price"), o.optBoolean("done"), o.optBoolean("needs_price"), o.optString("source"), o.optString("price_by"), o.optLong("price_at"), o.optLong("prev_price"), o.optLong("prev_at")))
             }
         } catch (e: Exception) {
         }
@@ -179,9 +183,12 @@ object Store {
                     .put("source", it.source)
                     .put("price_by", it.priceBy)
                     .put("price_at", it.priceAt)
+                    .put("prev_price", it.prevPrice)
+                    .put("prev_at", it.prevAt)
             )
         }
-        p(c).edit().putString(K_ITEMS, arr.toString()).apply()
+        val json = arr.toString()
+        p(c).edit().putString(K_ITEMS, json).putString(K_SNAP, json).apply()
     }
 
     fun saveItemsRaw(c: Context, list: List<Item>) = saveItems(c, list)
@@ -201,7 +208,15 @@ object Store {
         val list = items(c)
         val i = list.indexOfFirst { it.id == id }
         if (i >= 0) {
-            list[i] = list[i].copy(price = price, needsPrice = price <= 0L, source = if (price > 0L) "manual" else "", priceBy = if (price > 0L) "manual" else "", priceAt = System.currentTimeMillis())
+            val old = list[i]
+            val moved = old.price > 0L && price > 0L && old.price != price
+            list[i] = old.copy(
+                price = price, needsPrice = price <= 0L,
+                source = if (price > 0L) "manual" else "", priceBy = if (price > 0L) "manual" else "",
+                priceAt = System.currentTimeMillis(),
+                prevPrice = if (moved) old.price else old.prevPrice,
+                prevAt = if (moved) (if (old.priceAt > 0L) old.priceAt else System.currentTimeMillis()) else old.prevAt
+            )
             saveItems(c, list)
             Widgets.refreshAll(c)
             Sync.touch(c)

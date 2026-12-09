@@ -151,6 +151,7 @@ object Sync {
                 .put("price", if (i.needsPrice && i.price <= 0L) JSONObject.NULL else i.price)
                 .put("needs_price", i.needsPrice && i.price <= 0L)
                 .put("price_source", i.source).put("price_by", i.priceBy).put("price_updated_at", i.priceAt).put("done", i.done)
+                .put("prev_price", i.prevPrice).put("prev_price_at", i.prevAt)
             items.put(o)
         }
         val ex = JSONArray()
@@ -207,17 +208,20 @@ object Sync {
                             else -> l.priceBy != "manual"
                         }
                         if (take) {
+                            val moved = l.price > 0L && l.price != price
                             items[idx] = l.copy(
                                 price = price, needsPrice = false, source = rSrc,
                                 priceBy = if (rBy.isNotEmpty()) rBy else "instinct",
-                                priceAt = if (rAt > 0L) rAt else System.currentTimeMillis()
+                                priceAt = if (rAt > 0L) rAt else System.currentTimeMillis(),
+                                prevPrice = if (moved) l.price else l.prevPrice,
+                                prevAt = if (moved) (if (l.priceAt > 0L) l.priceAt else System.currentTimeMillis()) else l.prevAt
                             )
                         } else if (price == l.price && l.source.isEmpty() && rSrc.isNotEmpty()) {
                             items[idx] = l.copy(source = rSrc)
                         }
                     }
                 } else {
-                    items.add(Item(id, o.optString("title"), price, o.optBoolean("done"), needs, rSrc, rBy, rAt))
+                    items.add(Item(id, o.optString("title"), price, o.optBoolean("done"), needs, rSrc, rBy, rAt, o.optLong("prev_price", 0L), o.optLong("prev_price_at", 0L)))
                 }
             }
         }

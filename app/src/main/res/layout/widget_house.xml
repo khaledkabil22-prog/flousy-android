@@ -38,6 +38,16 @@
                 android:textStyle="bold"
                 android:textColor="#FFFFFF"
                 android:maxLines="1" />
+            <TextView
+                android:id="@+id/widget_total"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/tajawal_bold"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:textColor="#FFFFFF"
+                android:includeFontPadding="false"
+                android:maxLines="1" />
 
 
         </LinearLayout>

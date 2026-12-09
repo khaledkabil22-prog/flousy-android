@@ -61,6 +61,12 @@ class HouseWidgetProvider : AppWidgetProvider() {
             return PendingIntent.getBroadcast(context, 41, i, flags)
         }
 
+        /** The money total for the whole list, shown beside the title. */
+        private fun totalLine(items: List<Item>): String {
+            val total = items.sumOf { it.price }
+            return if (total > 0L) "\u200F" + Store.money(total) + Store.CUR else ""
+        }
+
         private fun emptyLine(items: List<Item>): String =
             if (items.isEmpty()) "لسه مفيش حاجة في القايمة، زوّد اللي ناقص" else "خلصت القايمة كلها"
 
@@ -87,6 +93,7 @@ class HouseWidgetProvider : AppWidgetProvider() {
         private fun compact(context: Context, layout: Int, ordered: List<Item>, shown: Int): RemoteViews {
             val views = RemoteViews(context.packageName, layout)
             views.setTextViewText(R.id.widget_title, context.getString(R.string.house_widget_title))
+            views.setTextViewText(R.id.widget_total, totalLine(ordered))
             views.setViewVisibility(R.id.widget_empty, if (ordered.isEmpty()) View.VISIBLE else View.GONE)
             views.setTextViewText(R.id.widget_empty, emptyLine(ordered))
 
@@ -127,6 +134,7 @@ class HouseWidgetProvider : AppWidgetProvider() {
         private fun scroll(context: Context, ordered: List<Item>): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_house_scroll)
             views.setTextViewText(R.id.widget_title, context.getString(R.string.house_widget_title))
+            views.setTextViewText(R.id.widget_total, totalLine(ordered))
             views.setEmptyView(R.id.house_list_view, R.id.widget_empty)
             views.setTextViewText(R.id.widget_empty, emptyLine(ordered))
             views.setRemoteAdapter(R.id.house_list_view, Intent(context, HouseWidgetService::class.java))
