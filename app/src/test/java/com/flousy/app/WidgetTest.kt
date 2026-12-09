@@ -30,9 +30,25 @@ class WidgetTest {
         assertEquals(View.VISIBLE, root.findViewById<View>(R.id.row0).visibility)
         assertEquals(View.VISIBLE, root.findViewById<View>(R.id.row1).visibility)
         assertEquals(View.GONE, root.findViewById<View>(R.id.row2).visibility)
-        assertTrue(root.findViewById<TextView>(R.id.txt0).text.toString().contains("زيت"))
-        assertTrue(root.findViewById<TextView>(R.id.txt1).text.toString().contains("أرز"))
+        // the ticked one sinks to the bottom, so the still-wanted item comes first
+        assertTrue(root.findViewById<TextView>(R.id.txt0).text.toString().contains("أرز"))
+        assertTrue(root.findViewById<TextView>(R.id.txt1).text.toString().contains("زيت"))
+        assertEquals("\u25CB", root.findViewById<TextView>(R.id.tick0).text.toString())
+        assertEquals("\u2713", root.findViewById<TextView>(R.id.tick1).text.toString())
+        assertTrue(root.findViewById<TextView>(R.id.price0).text.toString().contains("150"))
         assertEquals(View.GONE, root.findViewById<View>(R.id.widget_empty).visibility)
+    }
+
+    @Test
+    fun houseWidgetKeepsWhatFitsAndSaysHowManyMore() {
+        val ctx = RuntimeEnvironment.getApplication()
+        Store.saveItems(ctx, mutableListOf())
+        for (t in listOf("زيت", "أرز", "شاي", "سكر")) Store.addItem(ctx, t, 100)
+        val root = HouseWidgetProvider.build(ctx, R.layout.widget_house, 2).apply(ctx, FrameLayout(ctx))
+        assertEquals(View.VISIBLE, root.findViewById<View>(R.id.row1).visibility)
+        assertEquals(View.GONE, root.findViewById<View>(R.id.row2).visibility)
+        assertEquals(View.VISIBLE, root.findViewById<View>(R.id.widget_more).visibility)
+        assertTrue(root.findViewById<TextView>(R.id.widget_more).text.toString().contains("2"))
     }
 
     @Test

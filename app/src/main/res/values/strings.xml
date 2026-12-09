@@ -3,7 +3,7 @@
     <string name="app_name">فلوسي</string>
     <string name="house_widget_name">طلبات البيت</string>
     <string name="house_widget_title">طلبات البيت</string>
-    <string name="house_widget_empty">مفيش طلبات لسه · دوس +</string>
+    <string name="house_widget_empty">مفيش طلبات لسه</string>
     <string name="budget_widget_name">ميزانية الشهر</string>
     <string name="add_item">حاجة جديدة</string>
 </resources>

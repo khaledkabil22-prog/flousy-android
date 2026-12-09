@@ -20,7 +20,10 @@ import java.util.Random
 import java.util.concurrent.TimeUnit
 
 object Reminders {
-    private const val MSG = "\u200Fصرفت حاجة؟ سجلها دلوقتي"
+    /** Collapsed line: one short sentence, no punctuation at either end, so nothing dangles when it wraps. */
+    internal const val MSG = "سجل مصروفك دلوقتي"
+    /** Expanded line for the shade, also with no trailing punctuation. */
+    internal const val MSG_LONG = "صرفت حاجة النهاردة؟ سجلها في فلوسي عشان تعرف فلوسك راحت فين"
     const val CHANNEL = "flousy_reminder_coin3"
     private const val REQ_REMINDER = 701
     private const val REQ_SYNC = 702
@@ -162,7 +165,7 @@ object Reminders {
             .setColor(0xFF1F9D63.toInt())
             .setContentTitle("فلوسي")
             .setContentText(MSG)
-            .setStyle(Notification.BigTextStyle().bigText(MSG))
+            .setStyle(Notification.BigTextStyle().bigText(MSG_LONG))
             .setContentIntent(open)
             .setAutoCancel(true)
             .addAction(
@@ -226,6 +229,7 @@ class BootReceiver : BroadcastReceiver() {
         Reminders.schedule(context)
         Reminders.ensureWatchdog(context)
         Reminders.scheduleSync(context)
+        Widgets.refreshAll(context)
     }
 }
 
