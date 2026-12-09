@@ -1,0 +1,50 @@
+# Flousy data format (data.json)
+
+What the app reads and writes in the private `flousy-data` repo. Additive only: unknown keys are
+ignored, missing keys keep their defaults. `version` is currently 2 and goes to 3 when categories land.
+
+## Categories (new, version 3)
+
+A flat list of parent categories, each with its own subcategories. Ids are lowercase ASCII, stable
+forever; the Arabic names are display only and may be renamed.
+
+```json
+"categories": [
+  { "id": "food",  "name": "أكل وشرب", "subs": [ { "id": "grocery", "name": "بقالة" },
+                                                 { "id": "coffee",  "name": "قهوة" } ] },
+  { "id": "transport", "name": "مواصلات", "subs": [ { "id": "taxi", "name": "تاكسي" } ] }
+]
+```
+
+## An expense
+
+```json
+{ "id": 1734000000000, "title": "قهوة", "amount": 35, "at": 1734000000000,
+  "category": "food", "subcategory": "coffee" }
+```
+
+* `category` is the parent id. `subcategory` is a sub id inside that parent, or `""` when the
+  expense sits on the parent itself.
+* Both are optional. Missing or unknown ids are shown as "حاجات تانية" and never invent a category.
+* Old rows carry a free-text `category` (a display name, not an id). The app treats an unknown
+  value as a parent category with that literal name, so nothing is lost and nothing is rewritten.
+
+## Budgets
+
+```json
+"budgets": [
+  { "category": "",       "limit": 4500, "month": "2026-12", "set_at": 1734000000000 },
+  { "category": "food",   "limit": 1500, "month": "2026-12", "set_at": 1734000000000 }
+]
+```
+
+* One row per limit change. `category` empty means the overall monthly limit.
+* `month` is the month the limit applies from, `yyyy-MM`. A change made in December writes a row
+  for December and leaves November's row untouched, so past months keep the limit they had.
+* The limit in force for a month is the row with that month, or the newest row before it.
+
+## Household items
+
+`price`, `price_source`, `price_by`, `price_updated_at`, `needs_price`, `done`, plus
+`prev_price` and `prev_price_at`: the price before the last change, used to show
+"بقى 25 ج.م بعد ما كان 23 ج.م". Never write `prev_price` by hand; the app keeps it.
