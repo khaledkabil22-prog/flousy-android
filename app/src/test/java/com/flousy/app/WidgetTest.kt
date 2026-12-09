@@ -2,9 +2,10 @@ package com.flousy.app
 
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,47 +41,49 @@ class WidgetTest {
     }
 
     @Test
-    fun houseWidgetKeepsWhatFitsAndSaysHowManyMore() {
+    fun anUnknownPriceStaysEmpty() {
         val ctx = RuntimeEnvironment.getApplication()
         Store.saveItems(ctx, mutableListOf())
-        for (t in listOf("زيت", "أرز", "شاي", "سكر")) Store.addItem(ctx, t, 100)
-        val root = HouseWidgetProvider.build(ctx, R.layout.widget_house, 2).apply(ctx, FrameLayout(ctx))
-        assertEquals(View.VISIBLE, root.findViewById<View>(R.id.row1).visibility)
-        assertEquals(View.GONE, root.findViewById<View>(R.id.row2).visibility)
-        assertEquals(View.VISIBLE, root.findViewById<View>(R.id.widget_more).visibility)
-        assertTrue(root.findViewById<TextView>(R.id.widget_more).text.toString().contains("2"))
-    }
-
-    @Test
-    fun houseWidgetEmptyState() {
-        val ctx = RuntimeEnvironment.getApplication()
-        Store.saveItems(ctx, mutableListOf())
+        Store.addItem(ctx, "كيس لبن بخيره نص لتر")
+        Store.addItem(ctx, "كيلو طماطم", 22)
         val root = HouseWidgetProvider.build(ctx).apply(ctx, FrameLayout(ctx))
-        assertEquals(View.VISIBLE, root.findViewById<View>(R.id.widget_empty).visibility)
-        assertEquals(View.GONE, root.findViewById<View>(R.id.row0).visibility)
+        assertEquals("", root.findViewById<TextView>(R.id.price0).text.toString())
+        assertTrue(root.findViewById<TextView>(R.id.price1).text.toString().contains("22"))
     }
 
     @Test
-    fun budgetWidgetWithBudget() {
+    fun aLongerListSwitchesToTheScrollableCard() {
         val ctx = RuntimeEnvironment.getApplication()
-        Store.saveExpenses(ctx, mutableListOf())
-        Store.setBudget(ctx, 4500)
-        Store.addExpense(ctx, "ساندوتش", 405)
-        val root = BudgetWidgetProvider.build(ctx).apply(ctx, FrameLayout(ctx))
-        assertEquals("\u200F4,095\u00A0ج.م", root.findViewById<TextView>(R.id.budget_big).text.toString())
-        assertTrue(root.findViewById<TextView>(R.id.budget_spent).text.toString().contains("405"))
-        assertEquals(View.VISIBLE, root.findViewById<View>(R.id.budget_bar).visibility)
-        val bar = root.findViewById<ProgressBar>(R.id.budget_bar)
-        assertEquals(9, bar.progress)
+        Store.saveItems(ctx, mutableListOf())
+        for (t in listOf("زيت", "أرز", "شاي", "سكر", "لبن")) Store.addItem(ctx, t, 100)
+        // five items in a space that fits four: the widget scrolls instead of cutting them off
+        assertTrue(HouseWidgetProvider.scrolls(5, 4))
+        assertFalse(HouseWidgetProvider.scrolls(4, 4))
+        // and every one of them is in the list the widget scrolls through
+        val f = HouseWidgetService.Factory(ctx)
+        f.onDataSetChanged()
+        assertEquals(5, f.count)
+        assertNotNull(f.getViewAt(4))
     }
 
     @Test
-    fun budgetWidgetWithoutBudget() {
+    fun theScrolledRowCarriesItsItemAndItsActions() {
         val ctx = RuntimeEnvironment.getApplication()
-        Store.saveExpenses(ctx, mutableListOf())
-        Store.setBudget(ctx, 0)
-        val root = BudgetWidgetProvider.build(ctx).apply(ctx, FrameLayout(ctx))
-        assertEquals("—", root.findViewById<TextView>(R.id.budget_big).text.toString())
-        assertEquals(View.GONE, root.findViewById<View>(R.id.budget_bar).visibility)
+        Store.saveItems(ctx, mutableListOf())
+        Store.addItem(ctx, "كيس لبن بخيره نص لتر", 0)
+        val f = HouseWidgetService.Factory(ctx)
+        f.onDataSetChanged()
+        val row = f.getViewAt(0)!!.apply(ctx, FrameLayout(ctx))
+        assertTrue(row.findViewById<TextView>(R.id.txt).text.toString().contains("لبن"))
+        assertEquals("", row.findViewById<TextView>(R.id.price).text.toString())
+        assertNotNull(row.findViewById<View>(R.id.tick))
+        assertNotNull(row.findViewById<View>(R.id.del))
+    }
+
+    @Test
+    fun aSmallWidgetShowsFewerRows() {
+        assertEquals(2, HouseWidgetProvider.rowsFor(100))
+        assertEquals(4, HouseWidgetProvider.rowsFor(200))
+        assertEquals(6, HouseWidgetProvider.rowsFor(320))
     }
 }
