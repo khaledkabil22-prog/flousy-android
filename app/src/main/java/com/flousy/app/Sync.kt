@@ -155,7 +155,11 @@ object Sync {
             items.put(o)
         }
         val ex = JSONArray()
-        for (e in Store.expenses(c)) ex.put(JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("at", e.at).put("category", e.category).put("subcategory", e.sub))
+        for (e in Store.expenses(c)) ex.put(
+            JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("at", e.at)
+                .put("category", e.category).put("subcategory", e.sub)
+                .put("category_at", Store.catAt(c, e.id))
+        )
         val inc = JSONArray()
         for (e in Store.incomes(c)) inc.put(JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("at", e.at).put("period", e.period))
         val del = JSONArray()
@@ -234,16 +238,27 @@ object Sync {
 
         val ex = Store.expenses(c)
         val re = r.optJSONArray("expenses")
+        val lastSync = Store.lastSyncAt(c)
         if (re != null) for (k in 0 until re.length()) {
             val o = re.getJSONObject(k)
             val id = o.optLong("id")
+            if (id in tomb) continue
             val cat = o.optString("category", "")
             val sub = o.optString("subcategory", "")
             val ei = ex.indexOfFirst { it.id == id }
-            if (id !in tomb && ei < 0) ex.add(Expense(id, o.optString("title"), o.optLong("amount"), o.optLong("at", System.currentTimeMillis()), cat, sub))
-            else if (ei >= 0 && cat.isNotEmpty() && ex[ei].category != cat) ex[ei] = ex[ei].copy(category = cat, sub = sub)
+            if (ei < 0) {
+                ex.add(Expense(id, o.optString("title"), o.optLong("amount"), o.optLong("at", System.currentTimeMillis()), cat, sub))
+            } else if (ex[ei].category != cat || ex[ei].sub != sub) {
+                // The file owns the tag unless this phone set it after the last sync. A phone that
+                // only remembers an older value never writes it back over a newer one.
+                if (Store.catAt(c, id) <= lastSync) {
+                    ex[ei] = ex[ei].copy(category = cat, sub = sub)
+                    Store.markCatAt(c, id, 0L)
+                }
+            }
         }
         Store.saveExpensesRaw(c, ex.filter { it.id !in tomb })
+        Store.setLastSyncAt(c, System.currentTimeMillis())
 
         val inc = Store.incomes(c)
         val rn = r.optJSONArray("incomes")

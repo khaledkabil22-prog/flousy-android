@@ -39,6 +39,10 @@ transport.
 * `category` is the parent id. `subcategory` is a sub id inside that parent, or `""` when the
   expense sits on the parent itself.
 * Both are optional. Missing or unknown ids are shown as "حاجات تانية" and never invent a category.
+* Who owns a tag: the file does. The phone only keeps its own category when it set that tag after
+  its last successful sync, so a phone holding an older value never writes it back over a newer one.
+  The app also writes `category_at` (when the phone set the tag, 0 when it never did); it is
+  additive and safe to ignore.
 * Old rows carry a free-text `category` (a display name, not an id). The app treats an unknown
   value as a parent category with that literal name, so nothing is lost and nothing is rewritten.
 

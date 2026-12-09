@@ -254,4 +254,43 @@ class SyncTest {
         assertEquals("none", Store.syncStatus(ctx))
         assertFalse(Sync.active(ctx))
     }
+
+    @Test fun theFileWinsWhenThePhoneDidNotChangeTheTag() {
+        Sync.enabled = false
+        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
+        Store.addExpense(ctx, "بنزين", 1130L, "transport", "")
+        Store.setLastSyncAt(ctx, 0L)
+        val remote = JSONObject(Sync.snapshot(ctx).toString())
+        remote.getJSONArray("expenses").getJSONObject(0).put("category", "fuel").put("subcategory", "")
+        Sync.merge(ctx, remote)
+        assertEquals("fuel", Store.expenses(ctx)[0].category)
+        val o = Sync.snapshot(ctx).getJSONArray("expenses").getJSONObject(0)
+        assertEquals("fuel", o.getString("category"))
+        assertTrue(o.has("subcategory"))
+        assertEquals("", o.getString("subcategory"))
+    }
+
+    @Test fun aTagSetOnThePhoneIsNotUndoneByAnOlderFile() {
+        Sync.enabled = false
+        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
+        Store.addExpense(ctx, "بنزين", 1130L, "transport", "")
+        val id = Store.expenses(ctx)[0].id
+        val stale = JSONObject(Sync.snapshot(ctx).toString())
+        Store.setLastSyncAt(ctx, System.currentTimeMillis() - 60000L)
+        Store.setExpenseCategory(ctx, id, "fuel", "")
+        Sync.merge(ctx, stale)
+        assertEquals("fuel", Store.expenses(ctx)[0].category)
+    }
+
+    @Test fun theFileCanClearATagItOwns() {
+        Sync.enabled = false
+        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
+        Store.addExpense(ctx, "كارتة", 15L, "transport", "taxi")
+        Store.setLastSyncAt(ctx, 0L)
+        val remote = JSONObject(Sync.snapshot(ctx).toString())
+        remote.getJSONArray("expenses").getJSONObject(0).put("category", "").put("subcategory", "")
+        Sync.merge(ctx, remote)
+        assertEquals("", Store.expenses(ctx)[0].category)
+        assertEquals("", Store.expenses(ctx)[0].sub)
+    }
 }

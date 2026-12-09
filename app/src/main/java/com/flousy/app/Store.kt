@@ -360,7 +360,38 @@ object Store {
         if (i < 0) return
         list[i] = list[i].copy(category = category, sub = sub)
         saveExpenses(c, list)
+        markCatAt(c, id)
         Sync.touch(c)
+    }
+
+    // ---- who owns a category tag: the file, unless this phone changed it after the last sync ----
+    fun lastSyncAt(c: Context): Long = p(c).getLong("last_sync_at", 0L)
+    fun setLastSyncAt(c: Context, at: Long) { p(c).edit().putLong("last_sync_at", at).apply() }
+
+    private fun catAtMap(c: Context): MutableMap<Long, Long> {
+        val out = mutableMapOf<Long, Long>()
+        val raw = p(c).getString("cat_at", "") ?: ""
+        if (raw.isEmpty()) return out
+        try {
+            val o = JSONObject(raw)
+            for (k in o.keys()) {
+                val id = k.toLongOrNull() ?: continue
+                out[id] = o.optLong(k, 0L)
+            }
+        } catch (e: Exception) {
+        }
+        return out
+    }
+
+    fun catAt(c: Context, id: Long): Long = catAtMap(c)[id] ?: 0L
+
+    /** Record that the tag was set on this phone, so a sync never overwrites it with an older file value. */
+    fun markCatAt(c: Context, id: Long, at: Long = System.currentTimeMillis()) {
+        val m = catAtMap(c)
+        if (at <= 0L) m.remove(id) else m[id] = at
+        val o = JSONObject()
+        for ((k, v) in m) o.put(k.toString(), v)
+        p(c).edit().putString("cat_at", o.toString()).apply()
     }
 
     fun categoriesRaw(c: Context): String = p(c).getString("categories", "") ?: ""
