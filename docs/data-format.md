@@ -43,6 +43,11 @@ transport.
   its last successful sync, so a phone holding an older value never writes it back over a newer one.
   The app also writes `category_at` (when the phone set the tag, 0 when it never did); it is
   additive and safe to ignore.
+* `lines` (optional) is what was bought inside the movement, one row per item:
+  `{ "name": "لبن بخيره", "quantity": 1, "unit": "500 مل", "price": 27.0 }`. `price` is the unit
+  price in EGP, `quantity` how many. The app only reads this; it never writes or edits it, so a row
+  that carries `lines` keeps them through every sync. The app shows the items, their unit prices,
+  the sum of the lines, and the movement's own amount; it never adjusts either to match the other.
 * Old rows carry a free-text `category` (a display name, not an id). The app treats an unknown
   value as a parent category with that literal name, so nothing is lost and nothing is rewritten.
 

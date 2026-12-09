@@ -39,6 +39,8 @@ class MainActivity : Activity() {
     private var field = 0xFFF4F6F8.toInt()
     private var danger = 0xFFC0392B.toInt()
     private var expandedCat: String? = null
+    private var openDay: Long? = null
+    private var openExpense: Long? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -253,6 +255,20 @@ class MainActivity : Activity() {
 
     private fun renderInner() {
         content.removeAllViews()
+        val oid = openExpense
+        if (oid != null) {
+            val e = Store.expenses(this).firstOrNull { it.id == oid }
+            if (e != null) {
+                expenseScreen(e)
+                return
+            }
+            openExpense = null
+        }
+        val od = openDay
+        if (od != null) {
+            dayScreen(od)
+            return
+        }
         when (tab) {
             0 -> todayScreen()
             1 -> monthScreen()
@@ -290,6 +306,8 @@ class MainActivity : Activity() {
         big.setTypeface(null, Typeface.BOLD)
         c1.addView(big)
         c1.addView(label(today.size.toString() + " مصاريف · " + dateLabel(now), true))
+        c1.addView(label("دوس تشوف مصاريف اليوم بالتفصيل", true))
+        c1.setOnClickListener { openDay = dayStart(now); render() }
         content.addView(c1)
 
         val c2 = card()
@@ -588,6 +606,39 @@ class MainActivity : Activity() {
         cmp.addView(verdict)
         cmp.addView(label("المقارنة لحد نفس اليوم من الشهر، مش الشهر كامل", true))
         content.addView(cmp)
+
+        val daysCard = card()
+        daysCard.addView(label("أيام الشهر"))
+        val byDay = expenses.filter { sameMonth(it.at, System.currentTimeMillis()) }
+            .groupBy { dayStart(it.at) }
+            .map { it.key to it.value.sumOf { e -> e.amount } }
+            .sortedByDescending { it.first }
+        if (byDay.isEmpty()) {
+            daysCard.addView(label("لسه مفيش أيام فيها مصاريف", true))
+        } else {
+            for ((day, dayTotal) in byDay) {
+                val row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                row.gravity = Gravity.CENTER_VERTICAL
+                row.setPadding(0, dp(9), 0, dp(9))
+                val nm = TextView(this)
+                nm.text = if (sameDay(day, System.currentTimeMillis())) "النهاردة" else dateLabel(day)
+                nm.textSize = 13f
+                nm.setTextColor(textMain)
+                row.addView(nm, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                val tot = TextView(this)
+                tot.text = Store.money(dayTotal) + Store.CUR
+                tot.textSize = 13f
+                tot.setTextColor(accent)
+                tot.setTypeface(null, Typeface.BOLD)
+                row.addView(tot)
+                row.setOnClickListener { openDay = day; render() }
+                daysCard.addView(row)
+            }
+            daysCard.addView(label("دوس على أي يوم تشوف مصاريفه", true))
+        }
+        content.addView(daysCard)
 
         val c2 = card()
         c2.addView(label("مصاريف الشهر"))
@@ -971,6 +1022,114 @@ class MainActivity : Activity() {
     }
 
     /** Opening a movement is how a wrong type gets fixed; no chip, no extra card. */
+    private fun backRow(): TextView {
+        val b = TextView(this)
+        b.text = "\u200Fرجوع"
+        b.textSize = 13f
+        b.setTextColor(accent)
+        b.setTypeface(null, Typeface.BOLD)
+        b.setPadding(0, dp(6), 0, dp(6))
+        b.setOnClickListener {
+            if (openExpense != null) openExpense = null else openDay = null
+            render()
+        }
+        return b
+    }
+
+    /** One movement, opened: what it was, when, its type, and the items inside it. */
+    private fun expenseScreen(e: Expense) {
+        content.addView(backRow())
+
+        val c1 = card()
+        c1.addView(label(e.title))
+        val big = TextView(this)
+        big.text = Store.amountSpan(e.amount, 0.5f)
+        big.textSize = 30f
+        big.setTextColor(textMain)
+        big.setTypeface(null, Typeface.BOLD)
+        c1.addView(big)
+        val whenText = SimpleDateFormat("EEEE، d MMMM · h:mm a", Locale("ar", "EG")).format(Date(e.at))
+        c1.addView(label(whenText, true))
+        val cat = Categories.label(this, e.category, e.sub)
+        c1.addView(label(if (cat.isEmpty()) "النوع: حاجات تانية" else "النوع: " + cat, true))
+        content.addView(c1)
+
+        if (e.lines.isEmpty()) {
+            val c2 = card()
+            c2.addView(label("تفاصيل الأصناف"))
+            c2.addView(label("المصروف ده متسجلش بأصناف. لو جالك من فاتورة، هتلاقي كل صنف وسعره هنا.", true))
+            content.addView(c2)
+        } else {
+            val c2 = card()
+            c2.addView(label("اللي اشتريته"))
+            var sum = 0.0
+            for (l in e.lines) {
+                val lineTotal = l.price * l.qty
+                sum += lineTotal
+                val row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                row.setPadding(0, dp(7), 0, dp(7))
+                val left = LinearLayout(this)
+                left.orientation = LinearLayout.VERTICAL
+                left.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                val nm = TextView(this)
+                nm.text = l.name
+                nm.textSize = 13f
+                nm.setTextColor(textMain)
+                left.addView(nm)
+                val detail = TextView(this)
+                val qtyText = Store.num(l.qty) + (if (l.unit.isEmpty()) "" else " × " + l.unit)
+                detail.text = Store.num(l.price) + " ج.م للواحدة · " + qtyText
+                detail.textSize = 11f
+                detail.setTextColor(textMut)
+                left.addView(detail)
+                row.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                val tot = TextView(this)
+                tot.text = Store.num(lineTotal) + Store.CUR
+                tot.textSize = 13f
+                tot.setTextColor(accent)
+                tot.setTypeface(null, Typeface.BOLD)
+                row.addView(tot)
+                c2.addView(row)
+            }
+            c2.addView(label("مجموع الأصناف " + Store.num(sum) + Store.CUR, true))
+            if (Math.abs(sum - e.amount.toDouble()) >= 0.5) {
+                c2.addView(label("المسجل في المصروف " + Store.money(e.amount) + Store.CUR + "، والمجموع اللي فوق من الفاتورة", true))
+            }
+            content.addView(c2)
+        }
+
+        val c3 = card()
+        c3.addView(primary("غيّر النوع") { askCategory(e) })
+        content.addView(c3)
+    }
+
+    /** One day: everything spent in it, with each movement's type, and the day's total. */
+    private fun dayScreen(day: Long) {
+        content.addView(backRow())
+        val list = Store.expenses(this).filter { sameDay(it.at, day) }.sortedByDescending { it.at }
+        val total = list.sumOf { it.amount }
+
+        val c1 = card()
+        c1.addView(label(dateLabel(day)))
+        val big = TextView(this)
+        big.text = Store.amountSpan(total, 0.5f)
+        big.textSize = 30f
+        big.setTextColor(textMain)
+        big.setTypeface(null, Typeface.BOLD)
+        c1.addView(big)
+        c1.addView(label(if (list.isEmpty()) "مفيش مصاريف اليوم ده" else list.size.toString() + " مصاريف", true))
+        content.addView(c1)
+
+        if (list.isNotEmpty()) {
+            val c2 = card()
+            c2.addView(label("مصاريف اليوم"))
+            list.forEach { c2.addView(expenseRow(it)) }
+            content.addView(c2)
+        }
+    }
+
     /** A limit for one type, for this month. Instinct writes these too, from his messages. */
     private fun askCatLimit(cid: String) {
         val field = edit("اكتب المبلغ", true)
@@ -1024,7 +1183,7 @@ class MainActivity : Activity() {
         row.layoutDirection = View.LAYOUT_DIRECTION_RTL
         row.gravity = Gravity.CENTER_VERTICAL
         row.setPadding(0, dp(8), 0, dp(8))
-        row.setOnClickListener { askCategory(e) }
+        row.setOnClickListener { openExpense = e.id; render() }
 
         val t = TextView(this)
         val cat = Categories.label(this, e.category, e.sub)
@@ -1115,6 +1274,11 @@ class MainActivity : Activity() {
 
     private fun dateLabel(ms: Long): String =
         SimpleDateFormat("EEEE، d MMMM", Locale("ar", "EG")).format(Date(ms))
+
+    private fun dayStart(ms: Long): Long = Calendar.getInstance().apply {
+        timeInMillis = ms
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
 
     private fun sameDay(a: Long, b: Long): Boolean {
         val x = Calendar.getInstance().apply { timeInMillis = a }

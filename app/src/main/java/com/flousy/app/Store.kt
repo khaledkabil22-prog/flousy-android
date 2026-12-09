@@ -13,7 +13,8 @@ import java.util.Locale
 
 data class Item(val id: Long, val title: String, val price: Long, val done: Boolean, val needsPrice: Boolean = false, val source: String = "", val priceBy: String = "", val priceAt: Long = 0L, val prevPrice: Long = 0L, val prevAt: Long = 0L)
 data class BudgetRow(val category: String, val limit: Long, val month: String, val setAt: Long)
-data class Expense(val id: Long, val title: String, val amount: Long, val at: Long, val category: String = "", val sub: String = "")
+data class ExpenseLine(val name: String, val qty: Double, val unit: String, val price: Double)
+data class Expense(val id: Long, val title: String, val amount: Long, val at: Long, val category: String = "", val sub: String = "", val lines: List<ExpenseLine> = emptyList())
 data class Saving(val id: Long, val at: Long, val amount: Long, val kind: String, val note: String, val weekStart: Long)
 data class Income(val id: Long, val title: String, val amount: Long, val at: Long, val period: String)
 
@@ -324,17 +325,45 @@ object Store {
             val arr = JSONArray(raw)
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                out.add(Expense(o.optLong("id"), o.optString("title"), o.optLong("amount"), o.optLong("at"), o.optString("category"), o.optString("subcategory")))
+                out.add(Expense(o.optLong("id"), o.optString("title"), o.optLong("amount"), o.optLong("at"), o.optString("category"), o.optString("subcategory"), readLines(o.optJSONArray("lines"))))
             }
         } catch (e: Exception) {
         }
         return out
     }
 
+    fun linesJson(lines: List<ExpenseLine>): JSONArray {
+        val a = JSONArray()
+        for (l in lines) a.put(JSONObject().put("name", l.name).put("quantity", l.qty).put("unit", l.unit).put("price", l.price))
+        return a
+    }
+
+    fun readLines(arr: JSONArray?): List<ExpenseLine> {
+        if (arr == null) return emptyList()
+        val out = mutableListOf<ExpenseLine>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val name = o.optString("name", "").trim()
+            if (name.isEmpty()) continue
+            out.add(ExpenseLine(name, if (o.has("quantity")) o.optDouble("quantity", 1.0) else 1.0, o.optString("unit", ""), o.optDouble("price", 0.0)))
+        }
+        return out
+    }
+
+    /** A price with piastres only when it has them: 27 not 27.00, and 27.5 when it does. */
+    fun num(v: Double): String {
+        val f = NumberFormat.getNumberInstance(Locale.US)
+        f.maximumFractionDigits = 2
+        f.minimumFractionDigits = 0
+        return f.format(v)
+    }
+
     fun saveExpenses(c: Context, list: List<Expense>) {
         val arr = JSONArray()
         for (it in list) {
-            arr.put(JSONObject().put("id", it.id).put("title", it.title).put("amount", it.amount).put("at", it.at).put("category", it.category).put("subcategory", it.sub))
+            val o = JSONObject().put("id", it.id).put("title", it.title).put("amount", it.amount).put("at", it.at).put("category", it.category).put("subcategory", it.sub)
+            if (it.lines.isNotEmpty()) o.put("lines", linesJson(it.lines))
+            arr.put(o)
         }
         p(c).edit().putString(K_EXPENSES, arr.toString()).apply()
     }

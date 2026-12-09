@@ -155,11 +155,13 @@ object Sync {
             items.put(o)
         }
         val ex = JSONArray()
-        for (e in Store.expenses(c)) ex.put(
-            JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("at", e.at)
+        for (e in Store.expenses(c)) {
+            val eo = JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("at", e.at)
                 .put("category", e.category).put("subcategory", e.sub)
                 .put("category_at", Store.catAt(c, e.id))
-        )
+            if (e.lines.isNotEmpty()) eo.put("lines", Store.linesJson(e.lines))
+            ex.put(eo)
+        }
         val inc = JSONArray()
         for (e in Store.incomes(c)) inc.put(JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("at", e.at).put("period", e.period))
         val del = JSONArray()
@@ -245,9 +247,13 @@ object Sync {
             if (id in tomb) continue
             val cat = o.optString("category", "")
             val sub = o.optString("subcategory", "")
+            val lines = if (o.has("lines")) Store.readLines(o.optJSONArray("lines")) else null
             val ei = ex.indexOfFirst { it.id == id }
             if (ei < 0) {
-                ex.add(Expense(id, o.optString("title"), o.optLong("amount"), o.optLong("at", System.currentTimeMillis()), cat, sub))
+                ex.add(Expense(id, o.optString("title"), o.optLong("amount"), o.optLong("at", System.currentTimeMillis()), cat, sub, lines ?: emptyList()))
+            } else if (lines != null && lines != ex[ei].lines) {
+                // the item breakdown is written on the other side; the phone only ever reads it
+                ex[ei] = ex[ei].copy(lines = lines, category = cat, sub = sub)
             } else if (ex[ei].category != cat || ex[ei].sub != sub) {
                 // The file owns the tag unless this phone set it after the last sync. A phone that
                 // only remembers an older value never writes it back over a newer one.

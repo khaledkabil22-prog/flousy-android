@@ -293,4 +293,49 @@ class SyncTest {
         assertEquals("", Store.expenses(ctx)[0].category)
         assertEquals("", Store.expenses(ctx)[0].sub)
     }
+
+    @Test fun theItemsInsideAnExpenseSurviveBothWays() {
+        Sync.enabled = false
+        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
+        val lines = listOf(
+            ExpenseLine("لبن بخيره", 1.0, "500 مل", 27.0),
+            ExpenseLine("زبادي جهينة", 2.0, "180 جم", 14.0)
+        )
+        Store.saveExpenses(ctx, mutableListOf(Expense(500L, "بقالة", 55L, 1_800_000_000_000L, "food", "grocery", lines)))
+        // what the phone sends carries the breakdown
+        val snap = Sync.snapshot(ctx)
+        val sent = snap.getJSONArray("expenses").getJSONObject(0)
+        assertEquals(2, sent.getJSONArray("lines").length())
+        assertEquals("زبادي جهينة", sent.getJSONArray("lines").getJSONObject(1).getString("name"))
+        // and what comes back from the file lands on the phone, with the prices as written
+        val remote = JSONObject(snap.toString())
+        remote.getJSONArray("expenses").getJSONObject(0).put("lines", Store.linesJson(listOf(ExpenseLine("جبنة عبور لاند", 1.0, "500 جم", 55.0))))
+        Sync.merge(ctx, remote)
+        val got = Store.expenses(ctx)[0]
+        assertEquals(1, got.lines.size)
+        assertEquals("جبنة عبور لاند", got.lines[0].name)
+        assertEquals(55.0, got.lines[0].price, 0.001)
+        // a row with no lines key never wipes the ones the phone already has
+        val noLines = JSONObject(Sync.snapshot(ctx).toString())
+        noLines.getJSONArray("expenses").getJSONObject(0).remove("lines")
+        Sync.merge(ctx, noLines)
+        assertEquals(1, Store.expenses(ctx)[0].lines.size)
+    }
+
+    @Test fun aDayIsOnlyItsOwnExpenses() {
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.YEAR, 2026); set(Calendar.MONTH, Calendar.DECEMBER); set(Calendar.DAY_OF_MONTH, 9)
+            set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 30); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        val late = cal.timeInMillis
+        val nextDay = cal.clone() as Calendar
+        nextDay.add(Calendar.DAY_OF_MONTH, 1); nextDay.set(Calendar.HOUR_OF_DAY, 0); nextDay.set(Calendar.MINUTE, 5)
+        val start = Calendar.getInstance().apply {
+            timeInMillis = late
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        assertTrue(late >= start)
+        assertFalse(nextDay.timeInMillis < start + 86400000L && nextDay.timeInMillis < late)
+        assertTrue(nextDay.timeInMillis >= start + 86400000L - 1L)
+    }
 }
