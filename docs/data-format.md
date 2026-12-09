@@ -26,6 +26,9 @@ starter set, so a new id works before a new app build ships.
 ]
 ```
 
+Fuel is its own type (`fuel`, "بنزين"), not a subcategory of transport: he does not count petrol as
+transport.
+
 ## An expense
 
 ```json
