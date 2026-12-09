@@ -747,7 +747,7 @@ class MainActivity : Activity() {
         val c1 = card()
         c1.addView(label("ميزانية الشهر"))
         val current = Store.budget(this)
-        val field = edit("مثلا 4500", true)
+        val field = edit("اكتب المبلغ", true)
         if (current > 0L) field.setText(current.toString())
         c1.addView(field)
         c1.addView(primary("احفظ الميزانية") {
