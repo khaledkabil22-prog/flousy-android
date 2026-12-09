@@ -46,7 +46,7 @@ class HouseWidgetProvider : AppWidgetProvider() {
             return PendingIntent.getActivity(context, 11, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
 
-        private fun addItemIntent(context: Context): PendingIntent {
+        fun addItemIntent(context: Context): PendingIntent {
             val i = Intent(context, AddItemActivity::class.java)
             i.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             return PendingIntent.getActivity(context, 12, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -118,7 +118,6 @@ class HouseWidgetProvider : AppWidgetProvider() {
                 views.setOnClickPendingIntent(DEL_IDS[i], broadcast(context, ACTION_DELETE, item.id))
             }
 
-            views.setOnClickPendingIntent(R.id.widget_add, addItemIntent(context))
             views.setOnClickPendingIntent(R.id.widget_head, openRequests(context))
             views.setOnClickPendingIntent(R.id.widget_root, openRequests(context))
             return views
@@ -132,7 +131,6 @@ class HouseWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_empty, emptyLine(ordered))
             views.setRemoteAdapter(R.id.house_list_view, Intent(context, HouseWidgetService::class.java))
             views.setPendingIntentTemplate(R.id.house_list_view, itemTemplate(context))
-            views.setOnClickPendingIntent(R.id.widget_add, addItemIntent(context))
             views.setOnClickPendingIntent(R.id.widget_head, openRequests(context))
             views.setOnClickPendingIntent(R.id.widget_root, openRequests(context))
             return views

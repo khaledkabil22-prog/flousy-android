@@ -38,17 +38,7 @@
                 android:textColor="#FFFFFF"
                 android:maxLines="1" />
 
-            <TextView
-                android:id="@+id/widget_add"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:background="@drawable/widget_add_light"
-                android:gravity="center"
-                android:text="+"
-                android:textSize="18sp"
-                android:textStyle="bold"
-                android:textColor="#FFFFFF"
-                android:includeFontPadding="false" />
+
         </LinearLayout>
 
         <ListView

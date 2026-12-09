@@ -6,4 +6,6 @@
     <string name="house_widget_empty">مفيش طلبات لسه</string>
     <string name="budget_widget_name">ميزانية الشهر</string>
     <string name="add_item">حاجة جديدة</string>
+    <string name="quick_add_widget_name">زوّد طلب</string>
+    <string name="quick_add_label">زوّد طلب</string>
 </resources>

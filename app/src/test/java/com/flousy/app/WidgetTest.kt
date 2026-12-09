@@ -89,6 +89,18 @@ class WidgetTest {
     }
 
     @Test
+    fun theQuickAddTileIsOneTapToTheAddScreen() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val root = QuickAddWidgetProvider.build(ctx).apply(ctx, FrameLayout(ctx))
+        assertEquals("زوّد طلب", root.findViewById<TextView>(R.id.quick_label).text.toString())
+        // squeezed to one cell, the label drops away and the + carries it alone
+        assertTrue(QuickAddWidgetProvider.tightFor(40))
+        assertFalse(QuickAddWidgetProvider.tightFor(110))
+        val tiny = QuickAddWidgetProvider.build(ctx, true).apply(ctx, FrameLayout(ctx))
+        assertEquals(View.GONE, tiny.findViewById<View>(R.id.quick_label).visibility)
+    }
+
+    @Test
     fun aSmallWidgetShowsFewerRows() {
         assertEquals(2, HouseWidgetProvider.rowsFor(100))
         assertEquals(4, HouseWidgetProvider.rowsFor(200))
