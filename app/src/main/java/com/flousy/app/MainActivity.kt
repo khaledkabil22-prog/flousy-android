@@ -510,18 +510,24 @@ class MainActivity : Activity() {
                 line.layoutDirection = View.LAYOUT_DIRECTION_RTL
                 line.gravity = Gravity.CENTER_VERTICAL
                 line.setPadding(0, dp(7), 0, dp(4))
+                val lim = Store.limitOrNull(this, cid, Store.monthKeyOf(System.currentTimeMillis()))
                 line.addView(label(Categories.nameOf(this, cid)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 val amt = TextView(this)
-                amt.text = Store.money(camount) + Store.CUR
+                amt.text = if (lim != null && lim > 0L) "\u200F" + Store.money(camount) + " من " + Store.money(lim) + Store.CUR
+                            else Store.money(camount) + Store.CUR
                 amt.textSize = 12f
-                amt.setTextColor(textMut)
+                amt.setTextColor(if (lim != null && lim > 0L && camount > lim) danger else textMut)
                 line.addView(amt)
                 line.setOnClickListener {
                     expandedCat = if (expandedCat == cid) null else cid
                     render()
                 }
                 cc.addView(line)
-                cc.addView(shareBar(if (catTotal > 0L) camount.toFloat() / catTotal.toFloat() else 0f))
+                if (lim != null && lim > 0L) {
+                    cc.addView(shareBar(camount.toFloat() / lim.toFloat(), if (camount > lim) danger else 0))
+                } else {
+                    cc.addView(shareBar(if (catTotal > 0L) camount.toFloat() / catTotal.toFloat() else 0f))
+                }
                 if (expandedCat == cid) {
                     for ((subId, subAmount) in Store.spendBySub(this, cid, from, System.currentTimeMillis())) {
                         val subName = if (subId.isEmpty()) "من غير نوع فرعي" else Categories.subNameOf(this, subId).ifEmpty { subId }
@@ -541,11 +547,47 @@ class MainActivity : Activity() {
                         srow.addView(sa)
                         cc.addView(srow)
                     }
+                    val setLim = TextView(this)
+                    setLim.text = if (lim != null && lim > 0L) "\u200Fالحد " + Store.money(lim) + Store.CUR + " · غيّره" else "حدد حد للنوع ده"
+                    setLim.textSize = 12f
+                    setLim.setTextColor(accent)
+                    setLim.setTypeface(null, Typeface.BOLD)
+                    setLim.setPadding(dp(12), dp(6), 0, dp(6))
+                    setLim.setOnClickListener { askCatLimit(cid) }
+                    cc.addView(setLim)
                 }
             }
             cc.addView(label("دوس على النوع تشوف تفاصيله", true))
         }
         content.addView(cc)
+
+        val cmp = card()
+        cmp.addView(label("الشهر ده مقابل اللي فات"))
+        val (lFrom, lTo) = Store.lastMonthSameSpan(System.currentTimeMillis())
+        val thisSpent = Store.spentBetween(this, from, System.currentTimeMillis())
+        val lastSpent = Store.spentBetween(this, lFrom, lTo)
+        val cmpRow = LinearLayout(this)
+        cmpRow.orientation = LinearLayout.HORIZONTAL
+        cmpRow.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        cmpRow.addView(fact("الشهر ده", Store.money(thisSpent)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        cmpRow.addView(fact("نفس اليوم من اللي فات", Store.money(lastSpent)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        cmp.addView(cmpRow)
+        val diff = thisSpent - lastSpent
+        val verdict = TextView(this)
+        verdict.text = when {
+            lastSpent == 0L && thisSpent == 0L -> "مفيش مصاريف في الشهرين"
+            lastSpent == 0L -> "\u200Fمفيش مصاريف الشهر اللي فات لنفس اليوم"
+            diff > 0L -> "\u200Fأكتر بـ " + Store.money(diff) + Store.CUR
+            diff < 0L -> "\u200Fأقل بـ " + Store.money(-diff) + Store.CUR
+            else -> "زي الشهر اللي فات"
+        }
+        verdict.textSize = 13f
+        verdict.setTypeface(null, Typeface.BOLD)
+        verdict.setTextColor(if (diff > 0L) danger else accent)
+        verdict.setPadding(0, dp(6), 0, 0)
+        cmp.addView(verdict)
+        cmp.addView(label("المقارنة لحد نفس اليوم من الشهر، مش الشهر كامل", true))
+        content.addView(cmp)
 
         val c2 = card()
         c2.addView(label("مصاريف الشهر"))
@@ -929,6 +971,28 @@ class MainActivity : Activity() {
     }
 
     /** Opening a movement is how a wrong type gets fixed; no chip, no extra card. */
+    /** A limit for one type, for this month. Instinct writes these too, from his messages. */
+    private fun askCatLimit(cid: String) {
+        val field = edit("اكتب المبلغ", true)
+        val current = Store.limitOrNull(this, cid, Store.monthKeyOf(System.currentTimeMillis()))
+        if (current != null && current > 0L) field.setText(current.toString())
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(18), dp(6), dp(18), dp(6))
+        box.addView(field)
+        android.app.AlertDialog.Builder(this)
+            .setTitle("حد " + Categories.nameOf(this, cid) + " في الشهر")
+            .setView(box)
+            .setPositiveButton("احفظ") { _, _ ->
+                val v = Store.parseNum(field.text.toString())
+                Store.setBudgetRow(this, cid, v, Store.monthKeyOf(System.currentTimeMillis()))
+                Toast.makeText(this, if (v > 0L) "اتحفظ" else "الحد اتشال", Toast.LENGTH_SHORT).show()
+                render()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
     private fun askCategory(e: Expense) {
         val cats = Categories.all(this)
         val names = cats.map { it.name }.toTypedArray()
@@ -1017,14 +1081,14 @@ class MainActivity : Activity() {
         return b
     }
 
-    private fun shareBar(frac: Float): View {
+    private fun shareBar(frac: Float, color: Int = 0): View {
         val holder = LinearLayout(this)
         holder.orientation = LinearLayout.HORIZONTAL
         holder.layoutDirection = View.LAYOUT_DIRECTION_RTL
         holder.background = rounded(field, 6)
         val f = frac.coerceIn(0.02f, 1f)
         val fill = View(this)
-        fill.background = rounded(accent, 6)
+        fill.background = rounded(if (color == 0) accent else color, 6)
         holder.addView(fill, LinearLayout.LayoutParams(0, dp(6), f))
         holder.addView(View(this), LinearLayout.LayoutParams(0, dp(6), 1f - f))
         val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6))

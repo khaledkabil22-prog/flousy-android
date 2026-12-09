@@ -166,7 +166,9 @@ object Sync {
             .put("reminder_random", Store.reminderRandom(c))
             .put("reminder_from", Store.reminderFrom(c))
             .put("reminder_to", Store.reminderTo(c))
-        return JSONObject().put("version", 2).put("updated_at", iso())
+        val bud = JSONArray()
+        for (b in Store.budgets(c)) bud.put(JSONObject().put("category", b.category).put("limit", b.limit).put("month", b.month).put("set_at", b.setAt))
+        return JSONObject().put("version", 2).put("updated_at", iso()).put("budgets", bud)
             .put("budget", Store.budget(c))
             // never upload an allowance that has no source: no timestamp means there is no allowance
             .put("weekly_budget", if (Store.allowanceAt(c) > 0L) Store.weeklyBudget(c) else 0L)
@@ -285,6 +287,24 @@ object Sync {
         } else if (rW > 0L && localAt == 0L && localW == 0L && rAt == 0L) {
             // unsourced legacy number: keep it so a sync never wipes it, but it stays invisible
             Store.setAllowanceRaw(c, rW, rBy, 0L, "")
+        }
+
+        val rb = r.optJSONArray("budgets")
+        if (rb != null) {
+            val local = Store.budgets(c)
+            var changed = false
+            for (k in 0 until rb.length()) {
+                val o = rb.getJSONObject(k)
+                val cat = o.optString("category", "")
+                val m = o.optString("month", "")
+                if (m.isEmpty()) continue
+                val lim = o.optLong("limit", 0L)
+                val at = o.optLong("set_at", 0L)
+                val i = local.indexOfFirst { it.category == cat && it.month == m }
+                if (i < 0) { local.add(BudgetRow(cat, lim, m, at)); changed = true }
+                else if (at > local[i].setAt) { local[i] = BudgetRow(cat, lim, m, at); changed = true }
+            }
+            if (changed) Store.saveBudgets(c, local)
         }
 
         if (!Store.isDirty(c)) {

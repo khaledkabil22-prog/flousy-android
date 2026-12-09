@@ -12,6 +12,7 @@ import java.util.Calendar
 import java.util.Locale
 
 data class Item(val id: Long, val title: String, val price: Long, val done: Boolean, val needsPrice: Boolean = false, val source: String = "", val priceBy: String = "", val priceAt: Long = 0L, val prevPrice: Long = 0L, val prevAt: Long = 0L)
+data class BudgetRow(val category: String, val limit: Long, val month: String, val setAt: Long)
 data class Expense(val id: Long, val title: String, val amount: Long, val at: Long, val category: String = "", val sub: String = "")
 data class Saving(val id: Long, val at: Long, val amount: Long, val kind: String, val note: String, val weekStart: Long)
 data class Income(val id: Long, val title: String, val amount: Long, val at: Long, val period: String)
@@ -30,12 +31,83 @@ object Store {
     private fun newId(ids: List<Long>): Long = maxOf(System.currentTimeMillis(), (ids.maxOrNull() ?: 0L) + 1L)
 
     // ---- budget ----
-    fun budget(c: Context): Long = p(c).getLong(K_BUDGET, 0L)
+    fun budget(c: Context): Long =
+        limitOrNull(c, "", monthKeyOf(System.currentTimeMillis())) ?: p(c).getLong(K_BUDGET, 0L)
 
     fun setBudget(c: Context, value: Long) {
         p(c).edit().putLong(K_BUDGET, value).putBoolean("dirty", true).apply()
+        setBudgetRow(c, "", value, monthKeyOf(System.currentTimeMillis()))
+    }
+
+    // ---- limits per type, one row per change (see docs/data-format.md) ----
+    private const val K_BUDGETS = "budgets"
+
+    fun budgets(c: Context): MutableList<BudgetRow> {
+        val raw = p(c).getString(K_BUDGETS, "") ?: ""
+        val out = mutableListOf<BudgetRow>()
+        if (raw.isEmpty()) return out
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val month = o.optString("month", "")
+                if (month.isEmpty()) continue
+                out.add(BudgetRow(o.optString("category", ""), o.optLong("limit", 0L), month, o.optLong("set_at", 0L)))
+            }
+        } catch (e: Exception) {
+        }
+        return out
+    }
+
+    fun saveBudgets(c: Context, list: List<BudgetRow>) {
+        val arr = JSONArray()
+        for (b in list) arr.put(JSONObject().put("category", b.category).put("limit", b.limit).put("month", b.month).put("set_at", b.setAt))
+        p(c).edit().putString(K_BUDGETS, arr.toString()).apply()
+    }
+
+    /** One row per type per month; a newer change replaces the older one for that month. */
+    fun setBudgetRow(c: Context, category: String, limit: Long, month: String, setAt: Long = System.currentTimeMillis()) {
+        val list = budgets(c)
+        val i = list.indexOfFirst { it.category == category && it.month == month }
+        if (i >= 0) {
+            if (setAt < list[i].setAt) return
+            list[i] = BudgetRow(category, limit, month, setAt)
+        } else {
+            list.add(BudgetRow(category, limit, month, setAt))
+        }
+        saveBudgets(c, list)
+        p(c).edit().putBoolean("dirty", true).apply()
         Widgets.refreshAll(c)
         Sync.touch(c)
+    }
+
+    fun monthKeyOf(millis: Long): String {
+        val cal = Calendar.getInstance().apply { timeInMillis = millis }
+        return String.format(Locale.US, "%04d-%02d", cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1)
+    }
+
+    /** The limit in force for a type in a month: that month's row, else the newest earlier one. Null when none. */
+    fun limitOrNull(c: Context, category: String, month: String): Long? {
+        val rows = budgets(c).filter { it.category == category }
+        if (rows.isEmpty()) return null
+        rows.firstOrNull { it.month == month }?.let { return it.limit }
+        return rows.filter { it.month < month }.maxByOrNull { it.month }?.limit
+    }
+
+    /** Spend inside a window. */
+    fun spentBetween(c: Context, from: Long, to: Long): Long = expenses(c).filter { it.at in from..to }.sumOf { it.amount }
+
+    /** The same stretch of last month, so a month is compared only up to the same day. */
+    fun lastMonthSameSpan(now: Long): Pair<Long, Long> {
+        val thisStart = Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val elapsed = (now - thisStart).coerceAtLeast(0L)
+        val lastStart = Calendar.getInstance().apply { timeInMillis = thisStart; add(Calendar.MONTH, -1) }.timeInMillis
+        val lastEnd = Calendar.getInstance().apply { timeInMillis = lastStart; add(Calendar.MONTH, 1) }.timeInMillis - 1L
+        return lastStart to minOf(lastStart + elapsed, lastEnd)
     }
 
     fun setBudgetRaw(c: Context, value: Long) {
