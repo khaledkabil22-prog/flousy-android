@@ -12,7 +12,7 @@ import java.util.Calendar
 import java.util.Locale
 
 data class Item(val id: Long, val title: String, val price: Long, val done: Boolean, val needsPrice: Boolean = false, val source: String = "", val priceBy: String = "", val priceAt: Long = 0L, val prevPrice: Long = 0L, val prevAt: Long = 0L)
-data class Expense(val id: Long, val title: String, val amount: Long, val at: Long, val category: String = "")
+data class Expense(val id: Long, val title: String, val amount: Long, val at: Long, val category: String = "", val sub: String = "")
 data class Saving(val id: Long, val at: Long, val amount: Long, val kind: String, val note: String, val weekStart: Long)
 data class Income(val id: Long, val title: String, val amount: Long, val at: Long, val period: String)
 
@@ -252,7 +252,7 @@ object Store {
             val arr = JSONArray(raw)
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                out.add(Expense(o.optLong("id"), o.optString("title"), o.optLong("amount"), o.optLong("at"), o.optString("category")))
+                out.add(Expense(o.optLong("id"), o.optString("title"), o.optLong("amount"), o.optLong("at"), o.optString("category"), o.optString("subcategory")))
             }
         } catch (e: Exception) {
         }
@@ -262,14 +262,14 @@ object Store {
     fun saveExpenses(c: Context, list: List<Expense>) {
         val arr = JSONArray()
         for (it in list) {
-            arr.put(JSONObject().put("id", it.id).put("title", it.title).put("amount", it.amount).put("at", it.at).put("category", it.category))
+            arr.put(JSONObject().put("id", it.id).put("title", it.title).put("amount", it.amount).put("at", it.at).put("category", it.category).put("subcategory", it.sub))
         }
         p(c).edit().putString(K_EXPENSES, arr.toString()).apply()
     }
 
-    fun addExpense(c: Context, title: String, amount: Long) {
+    fun addExpense(c: Context, title: String, amount: Long, category: String = "", sub: String = "") {
         val list = expenses(c)
-        list.add(Expense(newId(list.map { it.id }), title, amount, System.currentTimeMillis()))
+        list.add(Expense(newId(list.map { it.id }), title, amount, System.currentTimeMillis(), category, sub))
         saveExpenses(c, list)
         Widgets.refreshAll(c)
         Sync.touch(c)
@@ -280,6 +280,44 @@ object Store {
         tomb(c, id)
         Widgets.refreshAll(c)
         Sync.touch(c)
+    }
+
+    fun setExpenseCategory(c: Context, id: Long, category: String, sub: String) {
+        val list = expenses(c)
+        val i = list.indexOfFirst { it.id == id }
+        if (i < 0) return
+        list[i] = list[i].copy(category = category, sub = sub)
+        saveExpenses(c, list)
+        Sync.touch(c)
+    }
+
+    fun categoriesRaw(c: Context): String = p(c).getString("categories", "") ?: ""
+
+    fun setCategoriesRaw(c: Context, json: String) {
+        p(c).edit().putString("categories", json).apply()
+        Categories.invalidate()
+    }
+
+    /** Spend per parent category id inside a window, in one pass. */
+    fun spendByParent(c: Context, from: Long, to: Long): List<Pair<String, Long>> {
+        val out = LinkedHashMap<String, Long>()
+        for (e in expenses(c)) {
+            if (e.at < from || e.at > to) continue
+            val parent = Categories.parentOf(c, e.category, e.sub)
+            out[parent] = (out[parent] ?: 0L) + e.amount
+        }
+        return out.entries.sortedByDescending { it.value }.map { it.key to it.value }
+    }
+
+    /** Spend inside one parent, broken down by sub id ("" means the parent itself). */
+    fun spendBySub(c: Context, parent: String, from: Long, to: Long): List<Pair<String, Long>> {
+        val out = LinkedHashMap<String, Long>()
+        for (e in expenses(c)) {
+            if (e.at < from || e.at > to) continue
+            if (Categories.parentOf(c, e.category, e.sub) != parent) continue
+            out[e.sub] = (out[e.sub] ?: 0L) + e.amount
+        }
+        return out.entries.sortedByDescending { it.value }.map { it.key to it.value }
     }
 
     fun spentThisMonth(c: Context): Long {

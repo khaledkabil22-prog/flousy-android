@@ -155,7 +155,7 @@ object Sync {
             items.put(o)
         }
         val ex = JSONArray()
-        for (e in Store.expenses(c)) ex.put(JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("at", e.at).put("category", e.category))
+        for (e in Store.expenses(c)) ex.put(JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("at", e.at).put("category", e.category).put("subcategory", e.sub))
         val inc = JSONArray()
         for (e in Store.incomes(c)) inc.put(JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("at", e.at).put("period", e.period))
         val del = JSONArray()
@@ -227,15 +227,19 @@ object Sync {
         }
         Store.saveItemsRaw(c, items.filter { it.id !in tomb })
 
+        val rc = r.optJSONArray("categories")
+        if (rc != null && rc.length() > 0) Store.setCategoriesRaw(c, rc.toString())
+
         val ex = Store.expenses(c)
         val re = r.optJSONArray("expenses")
         if (re != null) for (k in 0 until re.length()) {
             val o = re.getJSONObject(k)
             val id = o.optLong("id")
             val cat = o.optString("category", "")
+            val sub = o.optString("subcategory", "")
             val ei = ex.indexOfFirst { it.id == id }
-            if (id !in tomb && ei < 0) ex.add(Expense(id, o.optString("title"), o.optLong("amount"), o.optLong("at", System.currentTimeMillis()), cat))
-            else if (ei >= 0 && ex[ei].category.isEmpty() && cat.isNotEmpty()) ex[ei] = ex[ei].copy(category = cat)
+            if (id !in tomb && ei < 0) ex.add(Expense(id, o.optString("title"), o.optLong("amount"), o.optLong("at", System.currentTimeMillis()), cat, sub))
+            else if (ei >= 0 && cat.isNotEmpty() && ex[ei].category != cat) ex[ei] = ex[ei].copy(category = cat, sub = sub)
         }
         Store.saveExpensesRaw(c, ex.filter { it.id !in tomb })
 

@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     private var line = 0xFFE5E8ED.toInt()
     private var field = 0xFFF4F6F8.toInt()
     private var danger = 0xFFC0392B.toInt()
+    private var expandedCat: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -490,6 +491,62 @@ class MainActivity : Activity() {
         }
         content.addView(c1)
 
+        val cc = card()
+        cc.addView(label("فلوسك رايحة فين"))
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        val from = cal.timeInMillis
+        val catRows = Store.spendByParent(this, from, System.currentTimeMillis())
+        if (catRows.isEmpty()) {
+            cc.addView(label("لسه مفيش مصاريف الشهر ده", true))
+        } else {
+            val catTotal = catRows.sumOf { it.second }
+            cc.addView(label("إجمالي " + Store.money(catTotal) + Store.CUR, true))
+            for ((cid, camount) in catRows) {
+                val line = LinearLayout(this)
+                line.orientation = LinearLayout.HORIZONTAL
+                line.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                line.gravity = Gravity.CENTER_VERTICAL
+                line.setPadding(0, dp(7), 0, dp(4))
+                line.addView(label(Categories.nameOf(this, cid)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                val amt = TextView(this)
+                amt.text = Store.money(camount) + Store.CUR
+                amt.textSize = 12f
+                amt.setTextColor(textMut)
+                line.addView(amt)
+                line.setOnClickListener {
+                    expandedCat = if (expandedCat == cid) null else cid
+                    render()
+                }
+                cc.addView(line)
+                cc.addView(shareBar(if (catTotal > 0L) camount.toFloat() / catTotal.toFloat() else 0f))
+                if (expandedCat == cid) {
+                    for ((subId, subAmount) in Store.spendBySub(this, cid, from, System.currentTimeMillis())) {
+                        val subName = if (subId.isEmpty()) "من غير نوع فرعي" else Categories.subNameOf(this, subId).ifEmpty { subId }
+                        val srow = LinearLayout(this)
+                        srow.orientation = LinearLayout.HORIZONTAL
+                        srow.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                        srow.setPadding(dp(12), dp(5), 0, dp(5))
+                        val st = TextView(this)
+                        st.text = subName
+                        st.textSize = 12f
+                        st.setTextColor(textMut)
+                        srow.addView(st, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                        val sa = TextView(this)
+                        sa.text = Store.money(subAmount) + Store.CUR
+                        sa.textSize = 12f
+                        sa.setTextColor(textMut)
+                        srow.addView(sa)
+                        cc.addView(srow)
+                    }
+                }
+            }
+            cc.addView(label("دوس على النوع تشوف تفاصيله", true))
+        }
+        content.addView(cc)
+
         val c2 = card()
         c2.addView(label("مصاريف الشهر"))
         val monthList = expenses.filter { sameMonth(it.at, System.currentTimeMillis()) }.sortedByDescending { it.at }
@@ -871,15 +928,44 @@ class MainActivity : Activity() {
         return v
     }
 
+    /** Opening a movement is how a wrong type gets fixed; no chip, no extra card. */
+    private fun askCategory(e: Expense) {
+        val cats = Categories.all(this)
+        val names = cats.map { it.name }.toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("نوع المصروف")
+            .setItems(names) { _, which ->
+                val parent = cats[which]
+                if (parent.subs.isEmpty()) {
+                    Store.setExpenseCategory(this, e.id, parent.id, "")
+                    render()
+                } else {
+                    val subs = parent.subs
+                    val subNames = (listOf("من غير نوع فرعي") + subs.map { it.name }).toTypedArray()
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle(parent.name)
+                        .setItems(subNames) { _, pick ->
+                            Store.setExpenseCategory(this, e.id, parent.id, if (pick == 0) "" else subs[pick - 1].id)
+                            render()
+                        }
+                        .show()
+                }
+            }
+            .show()
+    }
+
     private fun expenseRow(e: Expense): LinearLayout {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         row.layoutDirection = View.LAYOUT_DIRECTION_RTL
         row.gravity = Gravity.CENTER_VERTICAL
         row.setPadding(0, dp(8), 0, dp(8))
+        row.setOnClickListener { askCategory(e) }
 
         val t = TextView(this)
-        t.text = if (e.category.isNotEmpty()) e.title + " · " + e.category else e.title
+        val cat = Categories.label(this, e.category, e.sub)
+        val catPart = cat.split(" · ").lastOrNull() ?: ""
+        t.text = if (cat.isNotEmpty() && !e.title.contains(catPart)) e.title + " · " + cat else e.title
         t.textSize = 13f
         t.setTextColor(textMain)
         row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -929,6 +1015,23 @@ class MainActivity : Activity() {
         lp.setMargins(0, dp(10), 0, 0)
         b.layoutParams = lp
         return b
+    }
+
+    private fun shareBar(frac: Float): View {
+        val holder = LinearLayout(this)
+        holder.orientation = LinearLayout.HORIZONTAL
+        holder.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        holder.background = rounded(field, 6)
+        val f = frac.coerceIn(0.02f, 1f)
+        val fill = View(this)
+        fill.background = rounded(accent, 6)
+        holder.addView(fill, LinearLayout.LayoutParams(0, dp(6), f))
+        holder.addView(View(this), LinearLayout.LayoutParams(0, dp(6), 1f - f))
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6))
+        lp.topMargin = dp(2)
+        lp.bottomMargin = dp(2)
+        holder.layoutParams = lp
+        return holder
     }
 
     private fun rounded(color: Int, radiusDp: Int): GradientDrawable {
