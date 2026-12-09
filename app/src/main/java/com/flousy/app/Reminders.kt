@@ -8,9 +8,16 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import androidx.work.WorkManager
 import java.util.Calendar
 import java.util.Random
+import java.util.concurrent.TimeUnit
 
 object Reminders {
     private const val MSG = "\u200Fصرفت حاجة؟ سجلها دلوقتي"
@@ -55,11 +62,45 @@ object Reminders {
     private fun pi(c: Context, req: Int, cls: Class<*>): PendingIntent =
         PendingIntent.getBroadcast(c, req, Intent(c, cls), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
+    /** Books the next reminder and records its time so a lost alarm can be noticed. */
     fun schedule(c: Context) {
         val ctx = c.applicationContext
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val at = nextTime(System.currentTimeMillis(), Store.reminderMinutes(ctx), Store.reminderRandom(ctx), Store.reminderFrom(ctx), Store.reminderTo(ctx))
+        Store.setReminderPlanAt(ctx, at)
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi(ctx, REQ_REMINDER, ReminderReceiver::class.java))
+        ensureWatchdog(ctx)
+    }
+
+    /** A planned reminder that is more than this far past its time was never delivered. */
+    private const val GRACE = 120_000L
+
+    /** Pure: is a reminder overdue and undelivered? */
+    fun overdue(plan: Long, now: Long): Boolean = plan > 0L && now >= plan + GRACE
+
+    /** The alarm fired: show it, then book the next one. */
+    fun fire(c: Context) {
+        notifyNow(c)
+        schedule(c)
+    }
+
+    /** Safety net for a lost alarm: if the planned time has passed, deliver now and rebook. */
+    fun watchdog(c: Context) {
+        val plan = Store.reminderPlanAt(c)
+        if (overdue(plan, System.currentTimeMillis())) {
+            notifyNow(c)
+            schedule(c)
+        }
+    }
+
+    /** WorkManager periodic job under the alarm. Survives app updates and reboots; it is re-created on both. */
+    fun ensureWatchdog(c: Context) {
+        try {
+            val req = PeriodicWorkRequestBuilder<ReminderWatchdogWorker>(15, TimeUnit.MINUTES).build()
+            WorkManager.getInstance(c.applicationContext)
+                .enqueueUniquePeriodicWork("flousy_reminder_watchdog", ExistingPeriodicWorkPolicy.KEEP, req)
+        } catch (e: Exception) {
+        }
     }
 
     fun scheduleSync(c: Context) {
@@ -86,9 +127,33 @@ object Reminders {
         }
     }
 
-    fun notifyNow(c: Context) {
+    /** Null when notifications can be delivered, otherwise the reason, in his words. */
+    fun problem(c: Context): String? {
+        val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (!nm.areNotificationsEnabled()) return "الإشعارات مقفولة للتطبيق من إعدادات التليفون"
+        if (Build.VERSION.SDK_INT >= 33 &&
+            c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED
+        ) return "التطبيق مالوش إذن إشعارات"
+        if (Build.VERSION.SDK_INT >= 26) {
+            val ch = nm.getNotificationChannel(CHANNEL)
+            if (ch != null && ch.importance == NotificationManager.IMPORTANCE_NONE) return "تذكير المصروف مكتوم في إعدادات التليفون"
+        }
+        return null
+    }
+
+    /** True when the reminder channel itself was silenced, so the fix is the channel page, not the app page. */
+    fun channelMuted(c: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 26) return false
+        val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val ch = nm.getNotificationChannel(CHANNEL) ?: return false
+        return ch.importance == NotificationManager.IMPORTANCE_NONE
+    }
+
+    /** Shows a reminder now. Returns null on success, or why it could not be shown. */
+    fun notifyNow(c: Context): String? {
         val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         ensureChannel(c)
+        problem(c)?.let { return it }
         val open = PendingIntent.getActivity(
             c, 703, Intent(c, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -116,17 +181,29 @@ object Reminders {
                 ).build()
             )
         if (Build.VERSION.SDK_INT < 26) b.setSound(soundUri(c))
-        try {
+        return try {
             nm.notify(1, b.build())
+            if (Build.VERSION.SDK_INT >= 23 && nm.activeNotifications.none { it.id == 1 }) "التليفون رفض الإشعار" else null
+        } catch (e: Exception) {
+            e.message ?: "التليفون رفض الإشعار"
+        }
+    }
+}
+
+/** The WorkManager half of the reminder: it notices an alarm that never fired. */
+class ReminderWatchdogWorker(appContext: Context, params: WorkerParameters) : Worker(appContext, params) {
+    override fun doWork(): Result {
+        try {
+            Reminders.watchdog(applicationContext)
         } catch (e: Exception) {
         }
+        return Result.success()
     }
 }
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        Reminders.notifyNow(context)
-        Reminders.schedule(context)
+        Reminders.fire(context)
     }
 }
 
@@ -145,7 +222,9 @@ class SyncReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // boot, app update, clock or timezone change: any of these can drop a pending alarm
         Reminders.schedule(context)
+        Reminders.ensureWatchdog(context)
         Reminders.scheduleSync(context)
     }
 }

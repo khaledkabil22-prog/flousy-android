@@ -11,8 +11,8 @@ android {
         applicationId = "com.flousy.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 15
-        versionName = "0.6.0"
+        versionCode = 16
+        versionName = "0.6.1"
     }
 
     buildTypes {
@@ -40,6 +40,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.12.2")
 }

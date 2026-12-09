@@ -115,6 +115,10 @@ object Store {
     }
     fun syncChecked(c: Context): Long = p(c).getLong("sync_checked", 0L)
 
+    /** When the next reminder is due. The watchdog uses it to notice a lost alarm. */
+    fun reminderPlanAt(c: Context): Long = p(c).getLong("rem_plan_at", 0L)
+    fun setReminderPlanAt(c: Context, v: Long) { p(c).edit().putLong("rem_plan_at", v).apply() }
+
     fun isDirty(c: Context): Boolean = p(c).getBoolean("dirty", false)
     fun clearDirty(c: Context) { p(c).edit().putBoolean("dirty", false).apply() }
 

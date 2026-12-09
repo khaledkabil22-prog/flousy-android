@@ -71,9 +71,10 @@ class MainActivity : Activity() {
 
         rootView = root
         setContentView(root)
+        // the channel has to exist before the screen decides whether a banner is needed
+        Reminders.ensureChannel(this)
         renderTabs()
         render()
-        Reminders.ensureChannel(this)
         Reminders.schedule(this)
         Reminders.scheduleSync(this)
     }
@@ -226,6 +227,8 @@ class MainActivity : Activity() {
         val today = Store.expenses(this).filter { sameDay(it.at, now) }.sortedByDescending { it.at }
         val total = today.sumOf { it.amount }
 
+        val notifProblem = Reminders.problem(this)
+        if (notifProblem != null) content.addView(notifBanner(notifProblem))
         if (Store.allowanceShown(this)) content.addView(allowanceCard())
         content.addView(lastThreeCard())
 
@@ -280,6 +283,31 @@ class MainActivity : Activity() {
             today.forEach { c3.addView(expenseRow(it)) }
         }
         content.addView(c3)
+    }
+
+    /** Shown on the today screen when a reminder could not be delivered at all. */
+    private fun notifBanner(why: String): LinearLayout {
+        val c = card()
+        c.addView(label("التذكير مش هيوصلك"))
+        c.addView(label(why + ". من غير كده التذكير بيتبعت ومبيظهرش.", true))
+        c.addView(primary("فعّل الإشعارات") { openNotifSettings() })
+        return c
+    }
+
+    private fun openNotifSettings() {
+        val i = if (Reminders.channelMuted(this) && android.os.Build.VERSION.SDK_INT >= 26) {
+            android.content.Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, Reminders.CHANNEL)
+        } else {
+            android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+        }
+        try {
+            startActivity(i)
+        } catch (e: Exception) {
+            Toast.makeText(this, "افتح إعدادات التليفون واختار فلوسي", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun lastThreeCard(): LinearLayout {
@@ -624,14 +652,17 @@ class MainActivity : Activity() {
             Reminders.schedule(this)
             Toast.makeText(this, "اتحفظ", Toast.LENGTH_SHORT).show()
         })
-        val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
-        cr.addView(label(if (nm.areNotificationsEnabled()) "الإشعارات: شغالة" else "الإشعارات: مقفولة، فعّلها من الزر اللي تحت", true))
-        cr.addView(primary("فعّل الإشعارات") {
-            val i = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-            i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
-            startActivity(i)
+        val notifIssue = Reminders.problem(this)
+        cr.addView(label(if (notifIssue == null) "الإشعارات: شغالة" else "الإشعارات: " + notifIssue, true))
+        cr.addView(primary("فعّل الإشعارات") { openNotifSettings() })
+        cr.addView(primary("جرّب إشعار دلوقتي") {
+            val why = Reminders.notifyNow(this)
+            Toast.makeText(
+                this,
+                if (why == null) "الإشعار طلع، شوفه في شريط الإشعارات" else "مش قادر أبعت إشعار: " + why,
+                Toast.LENGTH_LONG
+            ).show()
         })
-        cr.addView(primary("جرّب إشعار دلوقتي") { Reminders.notifyNow(this) })
         cr.addView(primary("إعدادات البطارية (خليها بدون قيود)") {
             try {
                 startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
