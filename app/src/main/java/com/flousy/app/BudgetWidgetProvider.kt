@@ -27,6 +27,13 @@ class BudgetWidgetProvider : AppWidgetProvider() {
 
         fun build(context: Context): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_budget)
+            val pal = Skin.palette(context)
+            views.setInt(R.id.budget_root, "setBackgroundResource", if (pal.dark) R.drawable.widget_bg_dark else R.drawable.widget_bg)
+            views.setTextColor(R.id.budget_month, pal.textMut)
+            views.setTextColor(R.id.budget_sub, pal.textMut)
+            views.setTextColor(R.id.budget_big, pal.accent)
+            views.setTextColor(R.id.budget_spent, pal.text)
+            views.setTextColor(R.id.budget_left, pal.accent)
             val budget = Store.budget(context)
             val spent = Store.spentThisMonth(context)
 

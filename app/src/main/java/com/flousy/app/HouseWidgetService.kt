@@ -30,10 +30,14 @@ class HouseWidgetService : RemoteViewsService() {
         override fun getViewAt(position: Int): RemoteViews? {
             val item = items.getOrNull(position) ?: return null
             val rv = RemoteViews(c.packageName, R.layout.widget_house_row)
+            val pal = Skin.palette(c)
+            rv.setInt(R.id.row_root, "setBackgroundResource", if (pal.dark) R.drawable.widget_row_divider_dark else R.drawable.widget_row_divider)
             rv.setTextViewText(R.id.tick, if (item.done) "\u2713" else "\u25CB")
-            rv.setTextColor(R.id.tick, if (item.done) 0xFF1F9D63.toInt() else 0xFFC6CCD4.toInt())
+            rv.setTextColor(R.id.tick, if (item.done) pal.accent else pal.tickIdle)
+            rv.setTextColor(R.id.price, pal.textMut)
+            rv.setTextColor(R.id.del, pal.del)
             rv.setTextViewText(R.id.txt, "\u200F" + item.title)
-            rv.setTextColor(R.id.txt, if (item.done) 0xFF9AA1AC.toInt() else 0xFF14181F.toInt())
+            rv.setTextColor(R.id.txt, if (item.done) pal.doneText else pal.text)
             rv.setInt(
                 R.id.txt, "setPaintFlags",
                 if (item.done) Paint.STRIKE_THRU_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG else Paint.ANTI_ALIAS_FLAG

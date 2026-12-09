@@ -19,28 +19,34 @@ class AddItemActivity : Activity() {
         root.orientation = LinearLayout.VERTICAL
         root.layoutDirection = View.LAYOUT_DIRECTION_RTL
         root.setPadding(dp(18), dp(18), dp(18), dp(12))
-        root.setBackgroundColor(0xFFFFFFFF.toInt())
+        val pal = Skin.palette(this)
+        root.setBackgroundColor(pal.card)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(pal.card))
+        window.statusBarColor = pal.card
+        window.navigationBarColor = pal.card
 
         val title = TextView(this)
         title.text = "حاجة جديدة للبيت"
         title.textSize = 16f
         title.setTypeface(null, android.graphics.Typeface.BOLD)
-        title.setTextColor(0xFF14181F.toInt())
+        title.setTextColor(pal.text)
         root.addView(title)
 
         val name = EditText(this)
         name.hint = "الطلب"
+        name.setTextColor(pal.text)
+        name.setHintTextColor(pal.textMut)
         root.addView(name)
 
         val note = TextView(this)
         note.text = "اكتب الاسم بس، والسعر بيتحط لوحده."
         note.textSize = 12f
-        note.setTextColor(0xFF6B7280.toInt())
+        note.setTextColor(pal.textMut)
         root.addView(note)
 
         val save = Button(this)
         save.text = "ضيف"
-        save.setBackgroundColor(0xFF1F9D63.toInt())
+        save.setBackgroundColor(pal.accent)
         save.setTextColor(0xFFFFFFFF.toInt())
         root.addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).also { it.topMargin = dp(6) })
 

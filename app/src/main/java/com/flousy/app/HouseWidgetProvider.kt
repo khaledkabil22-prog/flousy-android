@@ -92,6 +92,9 @@ class HouseWidgetProvider : AppWidgetProvider() {
         /** Everything fits: a card that hugs its content, so there is no dead space under the last row. */
         private fun compact(context: Context, layout: Int, ordered: List<Item>, shown: Int): RemoteViews {
             val views = RemoteViews(context.packageName, layout)
+            val pal = Skin.palette(context)
+            views.setInt(R.id.widget_head, "setBackgroundResource", if (pal.dark) R.drawable.widget_card_dark else R.drawable.widget_card)
+            views.setTextColor(R.id.widget_empty, pal.textMut)
             views.setTextViewText(R.id.widget_title, context.getString(R.string.house_widget_title))
             views.setTextViewText(R.id.widget_total, totalLine(ordered))
             views.setViewVisibility(R.id.widget_empty, if (ordered.isEmpty()) View.VISIBLE else View.GONE)
@@ -115,12 +118,15 @@ class HouseWidgetProvider : AppWidgetProvider() {
                     }
                 )
                 views.setTextViewText(TICK_IDS[i], if (item.done) "\u2713" else "\u25CB")
-                views.setTextColor(TICK_IDS[i], if (item.done) 0xFF1F9D63.toInt() else 0xFFC6CCD4.toInt())
+                views.setTextColor(TICK_IDS[i], if (item.done) pal.accent else pal.tickIdle)
+                views.setTextColor(PRICE_IDS[i], pal.textMut)
+                views.setTextColor(DEL_IDS[i], pal.del)
+                views.setInt(ROW_IDS[i], "setBackgroundResource", if (pal.dark) R.drawable.widget_row_divider_dark else R.drawable.widget_row_divider)
                 views.setInt(
                     TXT_IDS[i], "setPaintFlags",
                     if (item.done) Paint.STRIKE_THRU_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG else Paint.ANTI_ALIAS_FLAG
                 )
-                views.setTextColor(TXT_IDS[i], if (item.done) 0xFF9AA1AC.toInt() else 0xFF14181F.toInt())
+                views.setTextColor(TXT_IDS[i], if (item.done) pal.doneText else pal.text)
                 views.setOnClickPendingIntent(ROW_IDS[i], broadcast(context, ACTION_TOGGLE, item.id))
                 views.setOnClickPendingIntent(DEL_IDS[i], broadcast(context, ACTION_DELETE, item.id))
             }
@@ -133,6 +139,9 @@ class HouseWidgetProvider : AppWidgetProvider() {
         /** More items than fit: the list scrolls inside the card so every one of them is reachable. */
         private fun scroll(context: Context, ordered: List<Item>): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_house_scroll)
+            val pal = Skin.palette(context)
+            views.setInt(R.id.widget_head, "setBackgroundResource", if (pal.dark) R.drawable.widget_card_dark else R.drawable.widget_card)
+            views.setTextColor(R.id.widget_empty, pal.textMut)
             views.setTextViewText(R.id.widget_title, context.getString(R.string.house_widget_title))
             views.setTextViewText(R.id.widget_total, totalLine(ordered))
             views.setEmptyView(R.id.house_list_view, R.id.widget_empty)

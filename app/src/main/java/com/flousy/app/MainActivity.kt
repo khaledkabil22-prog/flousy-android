@@ -29,16 +29,19 @@ class MainActivity : Activity() {
 
     private val tabLabels = listOf("النهاردة", "الشهر", "طلبات البيت", "الدخل", "الإعدادات")
 
-    private val bg = 0xFFF2F4F7.toInt()
-    private val cardColor = 0xFFFFFFFF.toInt()
-    private val accent = 0xFF1F9D63.toInt()
-    private val accentSoft = 0xFFE6F4EC.toInt()
-    private val textMain = 0xFF14181F.toInt()
-    private val textMut = 0xFF6B7280.toInt()
-    private val line = 0xFFE5E8ED.toInt()
+    private var bg = 0xFFF2F4F7.toInt()
+    private var cardColor = 0xFFFFFFFF.toInt()
+    private var accent = 0xFF1F9D63.toInt()
+    private var accentSoft = 0xFFE6F4EC.toInt()
+    private var textMain = 0xFF14181F.toInt()
+    private var textMut = 0xFF6B7280.toInt()
+    private var line = 0xFFE5E8ED.toInt()
+    private var field = 0xFFF4F6F8.toInt()
+    private var danger = 0xFFC0392B.toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applySkin()
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -90,6 +93,27 @@ class MainActivity : Activity() {
             v.typeface = Fonts.get(this, bold)
         }
         if (v is ViewGroup) for (i in 0 until v.childCount) applyFont(v.getChildAt(i))
+    }
+
+    /** Takes the palette from Skin so every screen, dialog and bar follows the same choice. */
+    private fun applySkin() {
+        val pal = Skin.palette(this)
+        bg = pal.bg
+        cardColor = pal.card
+        accent = pal.accent
+        accentSoft = pal.accentSoft
+        textMain = pal.text
+        textMut = pal.textMut
+        line = pal.line
+        field = pal.field
+        danger = pal.danger
+        window.statusBarColor = pal.card
+        window.navigationBarColor = pal.bg
+        val v = window.decorView
+        var flags = v.systemUiVisibility
+        flags = if (pal.dark) flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+        else flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        v.systemUiVisibility = flags
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -191,7 +215,7 @@ class MainActivity : Activity() {
         month.text = monthName()
         month.textSize = 11f
         month.setTextColor(textMut)
-        month.background = rounded(0xFFF4F6F8.toInt(), 8)
+        month.background = rounded(field, 8)
         month.setPadding(dp(8), dp(4), dp(8), dp(4))
         wrap.addView(month)
 
@@ -350,7 +374,7 @@ class MainActivity : Activity() {
                 val v = TextView(this)
                 v.text = Store.amountSpan(tx.amount, 0.65f, if (tx.income) "+" else "-")
                 v.textSize = 13f
-                v.setTextColor(if (tx.income) accent else 0xFFC0392B.toInt())
+                v.setTextColor(if (tx.income) accent else danger)
                 v.setTypeface(null, Typeface.BOLD)
                 row.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.marginStart = dp(12) })
                 c.addView(row)
@@ -372,7 +396,7 @@ class MainActivity : Activity() {
             val big = TextView(this)
             big.text = if (over) android.text.TextUtils.concat("عديت بـ ", Store.amountSpan(spentW - weekly, 0.5f)) else Store.amountSpan(weekly - spentW, 0.5f)
             big.textSize = 28f
-            big.setTextColor(if (over) 0xFFC0392B.toInt() else accent)
+            big.setTextColor(if (over) danger else accent)
             big.setTypeface(null, Typeface.BOLD)
             c.addView(big)
             val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
@@ -516,6 +540,7 @@ class MainActivity : Activity() {
 
                 val cb = CheckBox(this)
                 cb.isChecked = item.done
+                cb.buttonTintList = android.content.res.ColorStateList.valueOf(accent)
                 cb.text = item.title + if (item.price > 0) " · " + Store.money(item.price) + Store.CUR else if (Store.pricing(item)) " · بيتسعّر..." else ""
                 cb.textSize = 13f
                 cb.setTextColor(if (item.done) textMut else textMain)
@@ -534,7 +559,7 @@ class MainActivity : Activity() {
                 val del = TextView(this)
                 del.text = "×"
                 del.textSize = 18f
-                del.setTextColor(0xFFC0392B.toInt())
+                del.setTextColor(danger)
                 del.setPadding(dp(10), dp(2), dp(10), dp(2))
                 del.setOnClickListener { Store.deleteItem(this, item.id); render() }
                 row.addView(del)
@@ -623,7 +648,7 @@ class MainActivity : Activity() {
                 val del = TextView(this)
                 del.text = "×"
                 del.textSize = 18f
-                del.setTextColor(0xFFC0392B.toInt())
+                del.setTextColor(danger)
                 del.setPadding(dp(10), dp(2), dp(10), dp(2))
                 del.setOnClickListener { Store.deleteIncome(this, inc.id); render() }
                 row.addView(del)
@@ -634,6 +659,34 @@ class MainActivity : Activity() {
     }
 
     private fun settingsScreen() {
+        val ct = card()
+        ct.addView(label("الشكل"))
+        val rowT = LinearLayout(this)
+        rowT.orientation = LinearLayout.HORIZONTAL
+        rowT.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        val currentMode = Skin.mode(this)
+        for (pair in listOf("تلقائي" to Skin.SYSTEM, "فاتح" to Skin.LIGHT, "غامق" to Skin.DARK)) {
+            val b = TextView(this)
+            b.text = pair.first
+            b.textSize = 12f
+            b.gravity = Gravity.CENTER
+            b.setTypeface(null, Typeface.BOLD)
+            val on = currentMode == pair.second
+            b.setTextColor(if (on) accent else textMut)
+            b.background = rounded(if (on) accentSoft else field, 10)
+            b.setPadding(0, dp(9), 0, dp(9))
+            b.setOnClickListener {
+                Skin.setMode(this, pair.second)
+                recreate()
+            }
+            val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            lp.setMargins(dp(3), dp(2), dp(3), dp(2))
+            rowT.addView(b, lp)
+        }
+        ct.addView(rowT)
+        ct.addView(label("تلقائي معناها إنه يمشي ورا إعداد الموبايل.", true))
+        content.addView(ct)
+
         val c1 = card()
         c1.addView(label("ميزانية الشهر"))
         val current = Store.budget(this)
@@ -841,7 +894,7 @@ class MainActivity : Activity() {
         val del = TextView(this)
         del.text = "×"
         del.textSize = 18f
-        del.setTextColor(0xFFC0392B.toInt())
+        del.setTextColor(danger)
         del.setPadding(dp(10), dp(2), dp(10), dp(2))
         del.setOnClickListener { Store.deleteExpense(this, e.id); render() }
         row.addView(del)
@@ -854,7 +907,7 @@ class MainActivity : Activity() {
         e.textSize = 13f
         e.setSingleLine(true)
         if (numeric) e.inputType = InputType.TYPE_CLASS_NUMBER
-        e.background = rounded(0xFFF4F6F8.toInt(), 10)
+        e.background = rounded(field, 10)
         e.setPadding(dp(12), dp(8), dp(12), dp(8))
         val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         lp.setMargins(0, dp(6), 0, 0)
