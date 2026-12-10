@@ -95,7 +95,7 @@ object Sync {
                 if (remote.json != null) merge(c, remote.json)
                 val body = JSONObject()
                     .put("message", "sync from phone")
-                    .put("content", Base64.encodeToString(snapshot(c).toString(2).toByteArray(Charsets.UTF_8), Base64.NO_WRAP))
+                    .put("content", Base64.encodeToString(snapshot(c, remote.json).toString(2).toByteArray(Charsets.UTF_8), Base64.NO_WRAP))
                 if (remote.sha != null) body.put("sha", remote.sha)
                 val (code, _) = request("PUT", "data.json", body.toString(), tok)
                 if (code in 200..299) {
@@ -144,10 +144,25 @@ object Sync {
         return f.format(Date())
     }
 
-    fun snapshot(c: Context): JSONObject {
+    /** The row the file already holds for this id, so a field the phone does not own is never dropped. */
+    private fun baseRow(base: JSONObject?, key: String, id: Long): JSONObject? {
+        val arr = base?.optJSONArray(key) ?: return null
+        for (k in 0 until arr.length()) {
+            val o = arr.optJSONObject(k) ?: continue
+            if (o.optLong("id", -1L) == id) return o
+        }
+        return null
+    }
+
+    /**
+     * The whole file as this phone would write it. When the file we just read is passed as [base],
+     * every row starts from that copy, so a key the phone never writes (the item breakdown inside an
+     * expense, anything added later) survives the push instead of being erased by it.
+     */
+    fun snapshot(c: Context, base: JSONObject? = null): JSONObject {
         val items = JSONArray()
         for (i in Store.items(c)) {
-            val o = JSONObject().put("id", i.id).put("title", i.title)
+            val o = JSONObject(baseRow(base, "items", i.id)?.toString() ?: "{}").put("id", i.id).put("title", i.title)
                 .put("price", if (i.needsPrice && i.price <= 0L) JSONObject.NULL else i.price)
                 .put("needs_price", i.needsPrice && i.price <= 0L)
                 .put("price_source", i.source).put("price_by", i.priceBy).put("price_updated_at", i.priceAt).put("done", i.done)
@@ -156,9 +171,11 @@ object Sync {
         }
         val ex = JSONArray()
         for (e in Store.expenses(c)) {
-            val eo = JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("at", e.at)
+            val held = baseRow(base, "expenses", e.id)
+            val eo = JSONObject(held?.toString() ?: "{}").put("id", e.id).put("title", e.title).put("amount", e.amount).put("at", e.at)
                 .put("category", e.category).put("subcategory", e.sub)
                 .put("category_at", Store.catAt(c, e.id))
+            // the item breakdown belongs to the file: keep the row's own copy unless the phone has one
             if (e.lines.isNotEmpty()) eo.put("lines", Store.linesJson(e.lines))
             ex.put(eo)
         }

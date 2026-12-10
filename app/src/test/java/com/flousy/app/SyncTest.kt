@@ -338,4 +338,23 @@ class SyncTest {
         assertFalse(nextDay.timeInMillis < start + 86400000L && nextDay.timeInMillis < late)
         assertTrue(nextDay.timeInMillis >= start + 86400000L - 1L)
     }
+
+    @Test fun aPushNeverDropsWhatTheFileHolds() {
+        Sync.enabled = false
+        ctx.getSharedPreferences("flousy_store", Context.MODE_PRIVATE).edit().clear().commit()
+        Store.addExpense(ctx, "بقالة", 125L, "food", "grocery")
+        val id = Store.expenses(ctx)[0].id
+        val base = JSONObject(
+            "{\"expenses\":[{\"id\":" + id + ",\"title\":\"بقالة\",\"amount\":125,\"at\":0," +
+            "\"category\":\"food\",\"subcategory\":\"grocery\",\"shop_note\":\"من الفاتورة\"," +
+            "\"lines\":[{\"name\":\"زيت\",\"quantity\":1,\"unit\":\"لتر\",\"price\":60.0}]}]}"
+        )
+        val sent = Sync.snapshot(ctx, base).getJSONArray("expenses").getJSONObject(0)
+        assertTrue(sent.has("lines"))
+        assertEquals(1, sent.getJSONArray("lines").length())
+        assertEquals("زيت", sent.getJSONArray("lines").getJSONObject(0).getString("name"))
+        assertEquals("من الفاتورة", sent.getString("shop_note"))
+        val plain = Sync.snapshot(ctx).getJSONArray("expenses").getJSONObject(0)
+        assertFalse(plain.has("lines"))
+    }
 }
