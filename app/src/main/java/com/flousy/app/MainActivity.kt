@@ -1069,7 +1069,7 @@ class MainActivity : Activity() {
 
         val c3 = card()
         c3.addView(label("عن التطبيق"))
-        c3.addView(label("فلوسي · نسخة 0.6.0" + if (hasTok && st == "ok") " · متزامن" else "", true))
+        c3.addView(label("فلوسي · نسخة " + BuildConfig.VERSION_NAME + if (hasTok && st == "ok") " · متزامن" else "", true))
         content.addView(c3)
     }
 
