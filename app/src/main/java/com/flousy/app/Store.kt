@@ -423,6 +423,54 @@ object Store {
         p(c).edit().putString("cat_at", o.toString()).apply()
     }
 
+    // ---- his own edits to the type-suggestion table ----
+    private fun hintsList(c: Context, key: String): MutableList<Hints.Rule> {
+        val out = mutableListOf<Hints.Rule>()
+        val raw = p(c).getString(key, "") ?: ""
+        if (raw.isEmpty()) return out
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val kw = o.optString("kw", "").trim()
+                val cat = o.optString("category", "").trim()
+                if (kw.isEmpty()) continue
+                out.add(Hints.Rule(kw, cat, o.optString("sub", "").trim()))
+            }
+        } catch (e: Exception) {
+        }
+        return out
+    }
+
+    private fun saveHints(c: Context, key: String, list: List<Hints.Rule>) {
+        val arr = JSONArray()
+        for (r in list) arr.put(JSONObject().put("kw", r.kw).put("category", r.category).put("sub", r.sub))
+        p(c).edit().putString(key, arr.toString()).apply()
+        Hints.invalidate()
+    }
+
+    fun hintsAdded(c: Context): MutableList<Hints.Rule> = hintsList(c, "hints_added")
+    fun setHintsAdded(c: Context, list: List<Hints.Rule>) = saveHints(c, "hints_added", list)
+
+    fun hintsRemoved(c: Context): MutableList<String> {
+        val out = mutableListOf<String>()
+        val raw = p(c).getString("hints_removed", "") ?: ""
+        if (raw.isEmpty()) return out
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) out.add(arr.optString(i, ""))
+        } catch (e: Exception) {
+        }
+        return out
+    }
+
+    fun setHintsRemoved(c: Context, list: List<String>) {
+        val arr = JSONArray()
+        for (k in list) arr.put(k)
+        p(c).edit().putString("hints_removed", arr.toString()).apply()
+        Hints.invalidate()
+    }
+
     fun categoriesRaw(c: Context): String = p(c).getString("categories", "") ?: ""
 
     fun setCategoriesRaw(c: Context, json: String) {

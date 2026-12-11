@@ -41,6 +41,9 @@ class MainActivity : Activity() {
     private var expandedCat: String? = null
     private var openDay: Long? = null
     private var openExpense: Long? = null
+    private var draftCat: String = ""
+    private var draftSub: String = ""
+    private var draftPicked: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -315,8 +318,49 @@ class MainActivity : Activity() {
         val name = edit("")
         val amount = edit("المبلغ", true)
         quickName = name
+        draftCat = ""
+        draftSub = ""
+        draftPicked = false
+        val typeLine = TextView(this)
+        typeLine.textSize = 12f
+        typeLine.setPadding(0, dp(4), 0, dp(4))
+        fun showType() {
+            val cat = Categories.label(this, draftCat, draftSub)
+            if (cat.isNotEmpty()) {
+                typeLine.text = "\u200Fالنوع: " + cat + " · غيّره"
+                typeLine.setTextColor(accent)
+            } else {
+                typeLine.text = "\u200Fلسه من غير نوع، دوس تختار"
+                typeLine.setTextColor(textMut)
+            }
+        }
+        fun suggest() {
+            if (draftPicked) return
+            val r = Hints.suggest(this, name.text.toString())
+            draftCat = r?.category ?: ""
+            draftSub = r?.sub ?: ""
+            showType()
+        }
+        name.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                draftPicked = false
+                suggest()
+            }
+        })
+        showType()
+        typeLine.setOnClickListener {
+            askNewExpenseType { category, sub ->
+                draftCat = category
+                draftSub = sub
+                draftPicked = true
+                showType()
+            }
+        }
         c2.addView(name)
         c2.addView(amount)
+        c2.addView(typeLine)
         c2.addView(primary("سجّل") {
             var t = name.text.toString().trim()
             var a = Store.parseNum(amount.text.toString())
@@ -328,7 +372,7 @@ class MainActivity : Activity() {
             if (t.isEmpty() || a <= 0L) {
                 Toast.makeText(this, "اكتب الاسم والمبلغ", Toast.LENGTH_SHORT).show()
             } else {
-                Store.addExpense(this, t, a)
+                Store.addExpense(this, t, a, draftCat, draftSub)
                 render()
             }
         })
@@ -953,6 +997,76 @@ class MainActivity : Activity() {
         }
         content.addView(cs)
 
+        val ch = card()
+        ch.addView(label("اقتراح النوع"))
+        ch.addView(label("لما تكتب اسم مصروف، التطبيق بيقترح نوعه من الكلمة نفسها قبل ما تحفظ، وتقدر تغيّره. الجدول كله على التليفون، مفيش نت ولا حاجة بتفكر بدالك. فيه " + Hints.count(this) + " كلمة.", true))
+        val addKw = edit("كلمة جديدة")
+        ch.addView(addKw)
+        ch.addView(primary("ضيف كلمة") {
+            val k = addKw.text.toString().trim()
+            if (k.isEmpty()) {
+                Toast.makeText(this, "اكتب الكلمة", Toast.LENGTH_SHORT).show()
+            } else {
+                askNewExpenseType { category, sub ->
+                    if (category.isEmpty()) {
+                        Toast.makeText(this, "اختار النوع", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Hints.add(this, k, category, sub)
+                        Toast.makeText(this, "اتضافت", Toast.LENGTH_SHORT).show()
+                        render()
+                    }
+                }
+            }
+        })
+        val mine = Store.hintsAdded(this)
+        if (mine.isNotEmpty()) {
+            ch.addView(label("كلماتك", true))
+            for (r in mine) {
+                val row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                row.gravity = Gravity.CENTER_VERTICAL
+                val t = TextView(this)
+                t.text = r.kw + " ← " + Categories.label(this, r.category, r.sub)
+                t.textSize = 12f
+                t.setTextColor(textMain)
+                row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                val x = TextView(this)
+                x.text = "×"
+                x.textSize = 18f
+                x.setTextColor(danger)
+                x.setPadding(dp(10), dp(2), dp(10), dp(2))
+                x.setOnClickListener { Hints.remove(this, r.kw); render() }
+                row.addView(x)
+                ch.addView(row)
+            }
+        }
+        val gone = Store.hintsRemoved(this)
+        if (gone.isNotEmpty()) {
+            ch.addView(label("كلمات شلتها", true))
+            for (k in gone) {
+                val row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                row.gravity = Gravity.CENTER_VERTICAL
+                val t = TextView(this)
+                t.text = k
+                t.textSize = 12f
+                t.setTextColor(textMut)
+                row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                val back = TextView(this)
+                back.text = "رجّع"
+                back.textSize = 12f
+                back.setTextColor(accent)
+                back.setTypeface(null, Typeface.BOLD)
+                back.setPadding(dp(10), dp(2), dp(10), dp(2))
+                back.setOnClickListener { Store.setHintsRemoved(this, Store.hintsRemoved(this).filter { it != k }); render() }
+                row.addView(back)
+                ch.addView(row)
+            }
+        }
+        content.addView(ch)
+
         val c3 = card()
         c3.addView(label("عن التطبيق"))
         c3.addView(label("فلوسي · نسخة 0.6.0" + if (hasTok && st == "ok") " · متزامن" else "", true))
@@ -1149,6 +1263,34 @@ class MainActivity : Activity() {
                 render()
             }
             .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    /** The same picker, but it reports the choice back so the entry form can carry it. */
+    private fun askNewExpenseType(onPick: (String, String) -> Unit) {
+        val cats = Categories.all(this)
+        val names = (listOf("من غير نوع") + cats.map { it.name }).toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("نوع المصروف")
+            .setItems(names) { _, which ->
+                if (which == 0) {
+                    onPick("", "")
+                    return@setItems
+                }
+                val parent = cats[which - 1]
+                if (parent.subs.isEmpty()) {
+                    onPick(parent.id, "")
+                } else {
+                    val subs = parent.subs
+                    val subNames = (listOf("من غير نوع فرعي") + subs.map { it.name }).toTypedArray()
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle(parent.name)
+                        .setItems(subNames) { _, pick ->
+                            onPick(parent.id, if (pick == 0) "" else subs[pick - 1].id)
+                        }
+                        .show()
+                }
+            }
             .show()
     }
 
